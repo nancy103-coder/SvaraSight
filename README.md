@@ -57,6 +57,11 @@ SVARASIGHT replaces traditional multi-panel dashboards with a **single-focus, vo
 - **OCR & Vision (`ocr_service.py`, `assistant_service.py`):** Runs local Tesseract OCR on every uploaded image, extracts structured tokens via regex, and optionally calls Gemini/OpenAI vision when configured.
 
 ---
+## Live Demo
+
+**Try SVARASIGHT here:** https://svarasight-frontend.onrender.com/
+
+The application is also available to run locally using Docker Compose. See the setup instructions below.
 
 ## Quick Start (Docker Compose)
 
