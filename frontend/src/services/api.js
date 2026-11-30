@@ -1,0 +1,68 @@
+const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+
+async function parseJsonResponse(response) {
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    const message =
+      payload?.error?.message ||
+      payload?.detail ||
+      `Request failed with status ${response.status}`;
+    throw new Error(message);
+  }
+
+  return payload;
+}
+
+export async function fetchHealth() {
+  const response = await fetch(`${API_BASE}/health`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  return parseJsonResponse(response);
+}
+
+export async function queryAssistant({ prompt, mode, language, context = null }) {
+  const response = await fetch(`${API_BASE}/assistant/query`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ prompt, mode, language, context }),
+  });
+  return parseJsonResponse(response);
+}
+
+export async function uploadVisionImage({ file, mode, language, question = '' }) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('mode', mode);
+  formData.append('language', language);
+  if (question) {
+    formData.append('question', question);
+  }
+
+  const response = await fetch(`${API_BASE}/vision/upload`, {
+    method: 'POST',
+    body: formData,
+  });
+  return parseJsonResponse(response);
+}
+
+export async function analyzeSafety({ message, language }) {
+  const response = await fetch(`${API_BASE}/safety/analyze`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ message, language }),
+  });
+  return parseJsonResponse(response);
+}

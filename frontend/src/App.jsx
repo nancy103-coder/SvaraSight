@@ -1,0 +1,881 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CameraVisionPanel } from './components/CameraVisionPanel';
+import { ConversationFeed } from './components/ConversationFeed';
+import { DemoPanel } from './components/DemoPanel';
+import { FeatureGrid } from './components/FeatureGrid';
+import { SiteHeader } from './components/SiteHeader';
+import { FeatureIcon, SpeakerIcon } from './components/Icons';
+import { MemoryPanel } from './components/MemoryPanel';
+import { SafetyPanel } from './components/SafetyPanel';
+import { SoundAwarenessPanel } from './components/SoundAwarenessPanel';
+import { VoiceFormPanel } from './components/VoiceFormPanel';
+import { VoiceOrbStage } from './components/VoiceOrbStage';
+import { FEATURE_MODES, LANGUAGES, UI_COPY, getModeMeta } from './data/modes';
+import { usePersonalMemory } from './hooks/usePersonalMemory';
+import { useVoiceEngine } from './hooks/useVoiceEngine';
+import { fetchHealth, queryAssistant, uploadVisionImage } from './services/api';
+import { createCommandHandlers } from './voice/commandHandlers';
+import { GLOBAL_INTENTS, matchVoiceIntent } from './voice/commandRouter';
+import { answerFromDocument } from './voice/documentFollowUp';
+
+/* ---- Section refs for scroll-to navigation ---- */
+function scrollToRef(ref) {
+  ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ---- Capability data (honest indicators) ---- */
+const CAPABILITIES = {
+  en: [
+    {
+      type: 'local',
+      title: 'Local OCR',
+      desc: 'Reads printed text from bills, labels and documents entirely on-device using Tesseract.',
+    },
+    {
+      type: 'local',
+      title: 'Voice Commands',
+      desc: 'All voice routing, memory, forms and navigation are processed locally without an internet connection.',
+    },
+    {
+      type: 'local',
+      title: 'Personal Memory',
+      desc: 'Stores and recalls item locations entirely in your browser — nothing leaves your device.',
+    },
+    {
+      type: 'local',
+      title: 'Scam Shield',
+      desc: 'Flags suspicious patterns in messages and links using local rules — no external API required.',
+    },
+    {
+      type: 'ai',
+      title: 'AI Scene Description',
+      desc: 'Requires a configured Gemini or OpenAI API key. Describes images, scenes and objects.',
+    },
+    {
+      type: 'ai',
+      title: 'AI Conversation',
+      desc: 'Deep question-and-answer requires an API key. Local fallback always provides basic assistance.',
+    },
+    {
+      type: 'experimental',
+      title: 'Sound Awareness',
+      desc: 'Monitors ambient sound levels locally using the microphone. Cannot identify specific sounds.',
+    },
+  ],
+  hi: [
+    { type: 'local', title: 'लोकल OCR', desc: 'बिल, लेबल और दस्तावेज़ों से प्रिंटेड टेक्स्ट पढ़ता है।' },
+    { type: 'local', title: 'वॉइस कमांड', desc: 'सभी नेविगेशन और मेमोरी बिना इंटरनेट के काम करते हैं।' },
+    { type: 'local', title: 'पर्सनल मेमोरी', desc: 'सामान की जगह ब्राउज़र में सुरक्षित रहती है।' },
+    { type: 'local', title: 'स्कैम शील्ड', desc: 'स्थानीय नियमों से संदिग्ध संदेश पहचानता है।' },
+    { type: 'ai', title: 'AI दृश्य विवरण', desc: 'Gemini या OpenAI API कुंजी की आवश्यकता है।' },
+    { type: 'ai', title: 'AI वार्तालाप', desc: 'गहन प्रश्नोत्तर के लिए API कुंजी जरूरी है।' },
+    { type: 'experimental', title: 'ध्वनि जागरूकता', desc: 'केवल ध्वनि स्तर मापता है (प्रायोगिक)।' },
+  ],
+  kn: [
+    { type: 'local', title: 'ಲೋಕಲ್ OCR', desc: 'ಬಿಲ್, ಲೇಬಲ್ ಮತ್ತು ದಾಖಲೆಗಳಿಂದ ಮುದ್ರಿತ ಪಠ್ಯ ಓದುತ್ತದೆ.' },
+    { type: 'local', title: 'ಧ್ವನಿ ಆಜ್ಞೆಗಳು', desc: 'ಎಲ್ಲಾ ನ್ಯಾವಿಗೇಶನ್ ಮತ್ತು ಮೆಮೊರಿ ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕಾರ್ಯ ನಿರ್ವಹಿಸುತ್ತದೆ.' },
+    { type: 'local', title: 'ವೈಯಕ್ತಿಕ ಸ್ಮರಣೆ', desc: 'ವಸ್ತುಗಳ ಸ್ಥಳ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸ್ಥಳೀಯವಾಗಿ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ.' },
+    { type: 'local', title: 'ಸ್ಕ್ಯಾಮ್ ಶೀಲ್ಡ್', desc: 'ಸ್ಥಳೀಯ ನಿಯಮಗಳಿಂದ ಸಂಶಯಾಸ್ಪದ ಸಂದೇಶ ಪತ್ತೆ ಮಾಡುತ್ತದೆ.' },
+    { type: 'ai', title: 'AI ದೃಶ್ಯ ವಿವರಣೆ', desc: 'Gemini ಅಥವಾ OpenAI API ಕೀ ಅಗತ್ಯವಿದೆ.' },
+    { type: 'ai', title: 'AI ಸಂಭಾಷಣೆ', desc: 'ಆಳವಾದ ಪ್ರಶ್ನೋತ್ತರಕ್ಕೆ API ಕೀ ಅಗತ್ಯ.' },
+    { type: 'experimental', title: 'ಧ್ವನಿ ಜಾಗೃತಿ', desc: 'ಪರಿಸರ ಶಬ್ದ ಮಟ್ಟ ಮಾತ್ರ ಅಳೆಯುತ್ತದೆ (ಪ್ರಾಯೋಗಿಕ).' },
+  ],
+};
+
+const HOW_STEPS = {
+  en: [
+    {
+      title: 'Speak or Upload',
+      desc: 'Tap the orb to speak a command, or upload a photo of a document, label or scene.',
+    },
+    {
+      title: 'SVARASIGHT Processes',
+      desc: 'Your request is handled locally (voice, OCR, memory) or sent to an AI model when configured.',
+    },
+    {
+      title: 'Hear the Answer',
+      desc: 'Receive a clear spoken explanation. Repeat, slow down, or ask a follow-up question at any time.',
+    },
+  ],
+  hi: [
+    { title: 'बोलें या अपलोड करें', desc: 'ऑर्ब दबाएं या दस्तावेज़ की फ़ोटो अपलोड करें।' },
+    { title: 'SVARASIGHT प्रोसेस करता है', desc: 'आपकी विनती स्थानीय रूप से या AI से हल होती है।' },
+    { title: 'उत्तर सुनें', desc: 'स्पष्ट बोला गया उत्तर पाएं और अनुवर्ती प्रश्न पूछें।' },
+  ],
+  kn: [
+    { title: 'ಮಾತನಾಡಿ ಅಥವಾ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', desc: 'ಆರ್ಬ್ ಒತ್ತಿ ಅಥವಾ ದಾಖಲೆ ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.' },
+    { title: 'SVARASIGHT ಪ್ರಕ್ರಿಯೆಗೊಳಿಸುತ್ತದೆ', desc: 'ನಿಮ್ಮ ವಿನಂತಿ ಸ್ಥಳೀಯವಾಗಿ ಅಥವಾ AI ಮೂಲಕ ನಿಭಾಯಿಸಲಾಗುತ್ತದೆ.' },
+    { title: 'ಉತ್ತರ ಕೇಳಿ', desc: 'ಸ್ಪಷ್ಟ ಮಾತಿನ ಉತ್ತರ ಪಡೆಯಿರಿ ಮತ್ತು ಮುಂದಿನ ಪ್ರಶ್ನೆ ಕೇಳಿ.' },
+  ],
+};
+
+const SECTION_LABELS = {
+  en: {
+    featuresEyebrow: 'What SVARASIGHT Can Do',
+    featuresH2: 'Everything you need, voice-first',
+    featuresDesc: 'Eight intelligent features designed for accessibility, all working locally by default.',
+    capabilityEyebrow: 'Honest Capability Indicators',
+    capabilityH2: 'What runs locally vs. what needs AI',
+    howEyebrow: 'Simple by Design',
+    howH2: 'How it works',
+    footerTagline: 'Voice-First Accessibility Companion',
+    footerLangLabel: 'Supported languages:',
+    footerA11yLabel: 'Accessibility:',
+    footerA11y:
+      'SVARASIGHT is designed with accessibility at its core. Keyboard navigation, screen reader support, high contrast, reduced motion, and minimum 44 px touch targets are built in.',
+    footerBottom: 'SVARASIGHT · Voice-first accessibility · Built with care',
+    localBadge: '⚡ Local',
+    aiBadge: '✨ Optional AI',
+    expBadge: '🔬 Experimental',
+  },
+  hi: {
+    featuresEyebrow: 'SVARASIGHT क्या कर सकता है',
+    featuresH2: 'सब कुछ, वॉइस-फर्स्ट',
+    featuresDesc: 'एक्सेसिबिलिटी के लिए डिज़ाइन किए गए आठ स्मार्ट फ़ीचर, स्थानीय रूप से काम करते हैं।',
+    capabilityEyebrow: 'ईमानदार क्षमता संकेतक',
+    capabilityH2: 'क्या स्थानीय है और क्या AI के लिए',
+    howEyebrow: 'सरल डिज़ाइन',
+    howH2: 'यह कैसे काम करता है',
+    footerTagline: 'वॉइस-फर्स्ट एक्सेसिबिलिटी साथी',
+    footerLangLabel: 'समर्थित भाषाएं:',
+    footerA11yLabel: 'सुलभता:',
+    footerA11y:
+      'SVARASIGHT सुलभता को केंद्र में रखकर बनाया गया है — कीबोर्ड नेविगेशन, स्क्रीन रीडर, उच्च कंट्रास्ट और 44px टच टारगेट।',
+    footerBottom: 'SVARASIGHT · वॉइस-फर्स्ट सुलभता · देखभाल के साथ निर्मित',
+    localBadge: '⚡ स्थानीय',
+    aiBadge: '✨ वैकल्पिक AI',
+    expBadge: '🔬 प्रायोगिक',
+  },
+  kn: {
+    featuresEyebrow: 'SVARASIGHT ಏನು ಮಾಡಬಲ್ಲದು',
+    featuresH2: 'ಎಲ್ಲವೂ, ಧ್ವನಿ-ಮೊದಲ',
+    featuresDesc: 'ಪ್ರವೇಶ್ಯತೆಗಾಗಿ ವಿನ್ಯಾಸಗೊಳಿಸಿದ ಎಂಟು ಸ್ಮಾರ್ಟ್ ವೈಶಿಷ್ಟ್ಯಗಳು, ಸ್ಥಳೀಯವಾಗಿ ಕಾರ್ಯ ನಿರ್ವಹಿಸುತ್ತವೆ.',
+    capabilityEyebrow: 'ಸ್ಪಷ್ಟ ಸಾಮರ್ಥ್ಯ ಸೂಚಕಗಳು',
+    capabilityH2: 'ಯಾವುದು ಸ್ಥಳೀಯ ಮತ್ತು ಯಾವುದು AI ಬೇಕು',
+    howEyebrow: 'ಸರಳ ವಿನ್ಯಾಸ',
+    howH2: 'ಹೇಗೆ ಕಾರ್ಯ ನಿರ್ವಹಿಸುತ್ತದೆ',
+    footerTagline: 'ಧ್ವನಿ-ಮೊದಲ ಪ್ರವೇಶ್ಯತಾ ಸಹಾಯಕ',
+    footerLangLabel: 'ಬೆಂಬಲಿತ ಭಾಷೆಗಳು:',
+    footerA11yLabel: 'ಪ್ರವೇಶ್ಯತೆ:',
+    footerA11y:
+      'SVARASIGHT ಪ್ರವೇಶ್ಯತೆಯನ್ನು ಕೇಂದ್ರದಲ್ಲಿ ಇರಿಸಿ ನಿರ್ಮಿಸಲಾಗಿದೆ — ಕೀಬೋರ್ಡ್ ನ್ಯಾವಿಗೇಶನ್, ಸ್ಕ್ರೀನ್ ರೀಡರ್, ಹೈ ಕಾಂಟ್ರಾಸ್ಟ್ ಮತ್ತು 44px ಟಚ್ ಟಾರ್ಗೆಟ್‌ಗಳು.',
+    footerBottom: 'SVARASIGHT · ಧ್ವನಿ-ಮೊದಲ ಪ್ರವೇಶ್ಯತೆ · ಕಾಳಜಿಯಿಂದ ನಿರ್ಮಿಸಲಾಗಿದೆ',
+    localBadge: '⚡ ಸ್ಥಳೀಯ',
+    aiBadge: '✨ ಐಚ್ಛಿಕ AI',
+    expBadge: '🔬 ಪ್ರಾಯೋಗಿಕ',
+  },
+};
+
+export default function App() {
+  const [language, setLanguage] = useState('en');
+  const [highContrast, setHighContrast] = useState(
+    () => localStorage.getItem('svarasight_high_contrast') === 'true'
+  );
+  const [textSize, setTextSize] = useState(
+    () => localStorage.getItem('svarasight_text_size') || 'normal'
+  );
+  const [activeModeId, setActiveModeId] = useState(FEATURE_MODES[0].id);
+  const [activePanel, setActivePanel] = useState(null);
+  const [pendingSafetyMsg, setPendingSafetyMsg] = useState('');
+  const [promptText, setPromptText] = useState('');
+  const [messages, setMessages] = useState([]);
+  const [lastExtractedText, setLastExtractedText] = useState('');
+  const [lastExtractedFields, setLastExtractedFields] = useState({});
+  const [lastUploadedImage, setLastUploadedImage] = useState(null);
+  const [workflowsOpen, setWorkflowsOpen] = useState(false);
+  const [health, setHealth] = useState(null);
+
+  // Section refs for smooth scroll navigation
+  const voiceRef = useRef(null);
+  const featuresRef = useRef(null);
+  const howRef = useRef(null);
+
+  const memory = usePersonalMemory();
+  const copy = UI_COPY[language] || UI_COPY.en;
+  const sectionLabels = SECTION_LABELS[language] || SECTION_LABELS.en;
+  const capabilities = CAPABILITIES[language] || CAPABILITIES.en;
+  const howSteps = HOW_STEPS[language] || HOW_STEPS.en;
+
+  const voiceFormRef = useRef(null);
+  const safetyPanelRef = useRef(null);
+
+  const activeMode = useMemo(
+    () => getModeMeta(activeModeId, language),
+    [activeModeId, language]
+  );
+
+  const latestAssistantMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === 'assistant' && messages[i].text) {
+        return messages[i];
+      }
+    }
+    return null;
+  }, [messages]);
+
+  const lastSpoken = latestAssistantMessage?.text || '';
+
+  const appendTurn = useCallback((turn) => {
+    setMessages((prev) => [
+      ...prev,
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, ...turn },
+    ]);
+  }, []);
+
+  const handleTranscriptRef = useRef(null);
+
+  const voice = useVoiceEngine({
+    language,
+    onTranscript: (text) => handleTranscriptRef.current?.(text),
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
+    document.documentElement.dataset.highContrast = String(highContrast);
+    localStorage.setItem('svarasight_high_contrast', String(highContrast));
+  }, [highContrast]);
+
+  useEffect(() => {
+    document.documentElement.dataset.textSize = textSize;
+    localStorage.setItem('svarasight_text_size', textSize);
+  }, [textSize]);
+
+  const cycleTextSize = useCallback(() => {
+    setTextSize((prev) => (prev === 'normal' ? 'large' : prev === 'large' ? 'xlarge' : 'normal'));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchHealth()
+      .then((data) => {
+        if (active) setHealth(data);
+      })
+      .catch(() => {
+        if (active) setHealth({ status: 'offline' });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const resetConversation = useCallback(() => {
+    voice.stopSpeaking();
+    setMessages([]);
+    setLastExtractedText('');
+    setLastExtractedFields({});
+    setLastUploadedImage((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+    setPendingSafetyMsg('');
+    setActivePanel(null);
+  }, [voice]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        voice.stopSpeaking();
+        return;
+      }
+
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) {
+        return;
+      }
+
+      if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (voice.voiceState === 'listening') {
+          voice.stopListening();
+        } else if (voice.voiceState !== 'processing') {
+          voice.beginListening();
+        }
+      } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (lastSpoken) {
+          e.preventDefault();
+          voice.speakText(lastSpoken);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lastSpoken, voice]);
+
+  const processUserInput = useCallback(
+    async (rawText) => {
+      const cleaned = (rawText || '').trim();
+      if (!cleaned) return;
+
+      setPromptText('');
+      appendTurn({ role: 'user', text: cleaned });
+
+      const matched = matchVoiceIntent(cleaned);
+
+      const runMatchedHandler = () => {
+        const handlers = createCommandHandlers({
+          language,
+          lastSpoken,
+          memory,
+          setLanguage,
+          setActivePanel,
+          resetConversation,
+          stopSpeaking: voice.stopSpeaking,
+          interrupt: voice.interrupt,
+          speakText: voice.speakText,
+          adjustSpeechRate: voice.adjustSpeechRate,
+        });
+
+        const handler = handlers[matched.intent];
+        if (!handler) return false;
+
+        const outcome = handler(matched.params);
+        if (outcome.modeSwitch) setActiveModeId(outcome.modeSwitch);
+        if (outcome.openPanel !== undefined) setActivePanel(outcome.openPanel);
+        if (outcome.restartForm) {
+          window.setTimeout(() => voiceFormRef.current?.restart(), 0);
+        }
+        if (outcome.analyzeMessage) {
+          setPendingSafetyMsg(outcome.analyzeMessage);
+        } else if (outcome.openPanel === 'safety') {
+          setPendingSafetyMsg('');
+        }
+        if (!outcome.silent && outcome.spokenResponse) {
+          appendTurn({
+            role: 'assistant',
+            headline: outcome.headline,
+            text: outcome.spokenResponse,
+            source: 'local-command',
+          });
+          voice.speakText(outcome.spokenResponse);
+        }
+        return true;
+      };
+
+      if (matched && GLOBAL_INTENTS.has(matched.intent)) {
+        runMatchedHandler();
+        return;
+      }
+
+      if (activePanel === 'forms' && voiceFormRef.current) {
+        const spoken = voiceFormRef.current.handleVoiceInput(cleaned);
+        if (spoken) {
+          appendTurn({
+            role: 'assistant',
+            headline: activeMode.title,
+            text: spoken,
+            source: 'local-command',
+          });
+        }
+        return;
+      }
+
+      if (activePanel === 'safety' && !matched && safetyPanelRef.current) {
+        safetyPanelRef.current.analyzeVoiceMessage(cleaned);
+        return;
+      }
+
+      if (matched && runMatchedHandler()) {
+        return;
+      }
+
+      if (lastExtractedText) {
+        const docAnswer = answerFromDocument(cleaned, {
+          extractedText: lastExtractedText,
+          fields: lastExtractedFields,
+          language,
+        });
+        if (docAnswer) {
+          appendTurn({
+            role: 'assistant',
+            headline: activeMode.title,
+            text: docAnswer,
+            source: 'local-ocr',
+          });
+          voice.speakText(docAnswer);
+          return;
+        }
+      }
+
+      if (
+        lastUploadedImage?.file &&
+        health?.ai_mode === 'configured' &&
+        ['seeing_assistant', 'document_reader', 'smart_shopping', 'public_transport'].includes(activeModeId)
+      ) {
+        voice.setProcessing(true);
+        try {
+          const result = await uploadVisionImage({
+            file: lastUploadedImage.file,
+            mode: activeModeId,
+            language,
+            question: cleaned,
+          });
+          appendTurn({
+            role: 'assistant',
+            headline: `${activeMode.title} (${lastUploadedImage.filename})`,
+            text: result.spoken_summary,
+            details: [...(result.detected_elements || []), ...(result.safety_alerts || [])],
+            disclaimer: result.disclaimer,
+            source: result.response_source,
+          });
+          voice.setProcessing(false);
+          voice.speakText(result.spoken_summary);
+          return;
+        } catch (err) {
+          voice.setProcessing(false);
+          const msg = err.message || 'Unable to analyze follow-up question on image.';
+          appendTurn({ role: 'assistant', headline: 'Vision Error', text: msg, source: 'unavailable' });
+          voice.speakText(msg);
+          return;
+        }
+      }
+
+      voice.setProcessing(true);
+      try {
+        const historyPayload = messages.slice(-6).map((m) => ({
+          role: m.role,
+          text: m.text,
+        }));
+        const result = await queryAssistant({
+          prompt: cleaned,
+          mode: activeModeId,
+          language,
+          context: {
+            history: historyPayload,
+            extracted_text: lastExtractedText || undefined,
+            extracted_fields:
+              Object.keys(lastExtractedFields).length > 0 ? lastExtractedFields : undefined,
+          },
+        });
+
+        appendTurn({
+          role: 'assistant',
+          headline: result.headline,
+          text: result.spoken_response,
+          details: result.action_hints,
+          disclaimer: result.disclaimer,
+          source: result.response_source || 'local-fallback',
+        });
+        voice.setProcessing(false);
+        voice.speakText(result.spoken_response);
+      } catch (err) {
+        voice.setProcessing(false);
+        const msg = err.message || 'Unable to reach SVARASIGHT backend.';
+        appendTurn({
+          role: 'assistant',
+          headline: 'Connection Error',
+          text: msg,
+          source: 'unavailable',
+        });
+        voice.speakText(msg);
+      }
+    },
+    [
+      activeMode.title,
+      activeModeId,
+      activePanel,
+      appendTurn,
+      health?.ai_mode,
+      language,
+      lastExtractedFields,
+      lastExtractedText,
+      lastSpoken,
+      lastUploadedImage,
+      memory,
+      messages,
+      resetConversation,
+      voice,
+    ]
+  );
+
+  handleTranscriptRef.current = processUserInput;
+
+  const handleUploadImage = useCallback(
+    async (file, question = '') => {
+      const previewUrl = URL.createObjectURL(file);
+      setLastUploadedImage((prev) => {
+        if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+        return { file, previewUrl, filename: file.name };
+      });
+      appendTurn({
+        role: 'user',
+        text: question ? `Uploaded ${file.name}: "${question}"` : `Uploaded image: ${file.name}`,
+      });
+      voice.setProcessing(true);
+
+      try {
+        const result = await uploadVisionImage({
+          file,
+          mode: activeModeId,
+          language,
+          question,
+        });
+        if (result.extracted_text) {
+          setLastExtractedText(result.extracted_text);
+        }
+        if (result.extracted_fields) {
+          setLastExtractedFields(result.extracted_fields);
+        }
+
+        const combinedDetails = [
+          ...(result.detected_elements || []),
+          ...(result.safety_alerts || []),
+        ];
+
+        appendTurn({
+          role: 'assistant',
+          headline: `${activeMode.title} (${result.filename})`,
+          text: result.spoken_summary,
+          details: combinedDetails,
+          disclaimer: result.disclaimer,
+          source: result.response_source,
+        });
+        voice.setProcessing(false);
+        voice.speakText(result.spoken_summary);
+      } catch (err) {
+        voice.setProcessing(false);
+        const msg = err.message || 'Image upload failed.';
+        appendTurn({
+          role: 'assistant',
+          headline: 'Image Analysis Error',
+          text: msg,
+          source: 'unavailable',
+        });
+        voice.speakText(msg);
+      }
+    },
+    [activeMode.title, activeModeId, appendTurn, language, voice]
+  );
+
+  const handleModeSelect = (modeId) => {
+    const meta = getModeMeta(modeId, language);
+    setActiveModeId(modeId);
+    setActivePanel(meta.panel);
+    // Scroll to voice workspace
+    scrollToRef(voiceRef);
+  };
+
+  return (
+    <>
+      <a href="#main-voice-workspace" className="skip-link">
+        {copy.skipLink}
+      </a>
+
+      <div className="app-shell-full">
+        {/* ---- New Sticky Header ---- */}
+        <SiteHeader
+          language={language}
+          onLanguageChange={setLanguage}
+          highContrast={highContrast}
+          onToggleHighContrast={() => setHighContrast((prev) => !prev)}
+          textSize={textSize}
+          onCycleTextSize={cycleTextSize}
+          health={health}
+          copy={copy}
+          onScrollToVoice={() => scrollToRef(voiceRef)}
+          onScrollToFeatures={() => scrollToRef(featuresRef)}
+          onScrollToHow={() => scrollToRef(howRef)}
+          onHelp={() => processUserInput('help')}
+        />
+
+        <div className="page-content">
+          {/* ---- Hero Section with Prominent Voice Interaction ---- */}
+          <section className="hero-section" ref={voiceRef} aria-labelledby="hero-main-heading">
+            <div className="hero-split">
+              <div className="hero-copy-col">
+                <div className="hero-eyebrow">
+                  <span className="hero-eyebrow-dot" aria-hidden="true" />
+                  <span>{copy.tagline}</span>
+                </div>
+
+                <h1 id="hero-main-heading" className="hero-h1">
+                  {copy.heroTitle}
+                </h1>
+
+                <p className="hero-p">{copy.heroSubtitle}</p>
+
+                <div className="hero-ctas">
+                  <button
+                    type="button"
+                    className="btn-hero-primary"
+                    onClick={() => voice.beginListening()}
+                    aria-label={copy.startTalking}
+                  >
+                    <span aria-hidden="true">🎙</span>
+                    <span>{copy.startTalking}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-hero-secondary"
+                    onClick={() => scrollToRef(featuresRef)}
+                  >
+                    {copy.exploreFeatures}
+                  </button>
+                </div>
+
+                <div className="hero-lang-badges" role="group" aria-label={copy.supportedLanguagesLabel}>
+                  <span className="hero-lang-badge-label">{copy.supportedLanguagesLabel}</span>
+                  {LANGUAGES.map((lang) => (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      className={`hero-lang-pill ${language === lang.code ? 'active' : ''}`}
+                      aria-pressed={language === lang.code}
+                      onClick={() => setLanguage(lang.code)}
+                    >
+                      <span className="lang-pill-dot" aria-hidden="true" />
+                      {lang.nativeLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hero-orb-col" id="main-voice-workspace">
+                <VoiceOrbStage
+                  activeMode={activeMode}
+                  voiceState={voice.voiceState}
+                  handsFree={voice.handsFree}
+                  interimTranscript={voice.interimTranscript}
+                  voiceError={voice.voiceError}
+                  speechRate={voice.speechRate}
+                  speechSupported={voice.speechSupported}
+                  asrLocaleSupported={voice.asrLocaleSupported}
+                  ttsVoiceAvailable={voice.ttsVoiceAvailable}
+                  language={language}
+                  promptText={promptText}
+                  onPromptChange={setPromptText}
+                  onToggleHandsFree={() => voice.toggleHandsFree(copy.welcomeMessage)}
+                  onSingleListen={
+                    voice.voiceState === 'speaking' ? voice.interrupt : voice.beginListening
+                  }
+                  onStopListening={voice.stopListening}
+                  onStopSpeaking={voice.stopSpeaking}
+                  onRepeatLast={() => lastSpoken && voice.speakText(lastSpoken)}
+                  onSlower={() => {
+                    const rate = voice.adjustSpeechRate(-0.15);
+                    voice.speakText(copy.speechRateAnnounce(rate));
+                  }}
+                  onFaster={() => {
+                    const rate = voice.adjustSpeechRate(0.15);
+                    voice.speakText(copy.speechRateAnnounce(rate));
+                  }}
+                  onNewConversation={resetConversation}
+                  onHelp={() => processUserInput('help')}
+                  onSubmitPrompt={processUserInput}
+                  onOpenCamera={() => setActivePanel((prev) => (prev === 'camera' ? null : 'camera'))}
+                  onOpenDemo={() => setActivePanel((prev) => (prev === 'demo' ? null : 'demo'))}
+                  latestAssistantMessage={latestAssistantMessage}
+                  canRepeat={Boolean(lastSpoken)}
+                  hasMessages={messages.length > 0}
+                  copy={copy}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* ---- Dynamic Task Workspace & History ---- */}
+          <div className="workspace-section">
+            <div className="workspace-inner">
+              <main>
+
+                {/* Dynamic Active Task Workspace */}
+                {activePanel && (
+                  <section className="active-task-stage" aria-label={activePanel === 'demo' ? copy.demo : activeMode.title}>
+                    <div className="task-stage-bar">
+                      <span className="task-stage-kicker">
+                        {activePanel === 'demo' ? copy.demo : activeMode.title}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-inline-speak"
+                        onClick={() => setActivePanel(null)}
+                      >
+                        {copy.cancel}
+                      </button>
+                    </div>
+
+                    {activePanel === 'camera' && (
+                      <CameraVisionPanel
+                        activeMode={activeMode}
+                        language={language}
+                        onUploadImage={handleUploadImage}
+                        isBusy={voice.voiceState === 'processing'}
+                        activeImage={lastUploadedImage}
+                      />
+                    )}
+                    {activePanel === 'forms' && (
+                      <VoiceFormPanel ref={voiceFormRef} language={language} onSpeak={voice.speakText} />
+                    )}
+                    {activePanel === 'safety' && (
+                      <SafetyPanel
+                        ref={safetyPanelRef}
+                        language={language}
+                        initialMessage={pendingSafetyMsg}
+                        onSpeak={voice.speakText}
+                      />
+                    )}
+                    {activePanel === 'memory' && (
+                      <MemoryPanel memory={memory} language={language} onSpeak={voice.speakText} />
+                    )}
+                    {activePanel === 'sound' && (
+                      <SoundAwarenessPanel language={language} onSpeak={voice.speakText} />
+                    )}
+                    {activePanel === 'demo' && (
+                      <DemoPanel language={language} banner={copy.demoBanner} onSpeak={voice.speakText} />
+                    )}
+                  </section>
+                )}
+
+                {/* Conversation History */}
+                <ConversationFeed
+                  messages={messages}
+                  onReadAloud={voice.speakText}
+                  copy={copy}
+                  language={language}
+                />
+
+                {/* Collapsible Task Launcher */}
+                <section className="conversation-drawer" aria-labelledby="capabilities-heading">
+                  <div className="conversation-drawer-bar">
+                    <button
+                      type="button"
+                      className="drawer-toggle-btn"
+                      aria-expanded={workflowsOpen}
+                      aria-controls="guided-workflows-body"
+                      onClick={() => setWorkflowsOpen((prev) => !prev)}
+                    >
+                      <span id="capabilities-heading" className="panel-title">
+                        {copy.quickTasksHeading}
+                      </span>
+                      <span className="meta-tag">{copy.quickTasksHint}</span>
+                      <span className="drawer-chevron" aria-hidden="true">
+                        {workflowsOpen ? copy.hideHistory : copy.showHistory}
+                      </span>
+                    </button>
+                  </div>
+
+                  {workflowsOpen && (
+                    <div id="guided-workflows-body" style={{ padding: '0 1.2rem 1.2rem' }}>
+                      <div className="mode-pills-row" role="group" aria-label={copy.quickTasksHeading}>
+                        {FEATURE_MODES.map((mode) => {
+                          const localized = getModeMeta(mode.id, language);
+                          return (
+                            <button
+                              key={mode.id}
+                              type="button"
+                              className="mode-chip-btn"
+                              aria-pressed={activeModeId === mode.id && activePanel === mode.panel}
+                              onClick={() => handleModeSelect(mode.id)}
+                            >
+                              <span className="mode-chip-head">
+                                <FeatureIcon name={mode.icon} />
+                                <span className="mode-chip-title">{localized.title}</span>
+                              </span>
+                              <span className="mode-chip-hint">{localized.shortHint}</span>
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          className="mode-chip-btn"
+                          aria-pressed={activePanel === 'sound'}
+                          onClick={() => setActivePanel((prev) => (prev === 'sound' ? null : 'sound'))}
+                        >
+                          <span className="mode-chip-head">
+                            <SpeakerIcon />
+                            <span className="mode-chip-title">{copy.soundLabel}</span>
+                          </span>
+                          <span className="mode-chip-hint">{copy.soundHint}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </main>
+            </div>
+          </div>
+
+          {/* ---- Feature Discovery Section ---- */}
+          <section ref={featuresRef} className="features-section" aria-labelledby="features-heading">
+            <p className="section-eyebrow">{sectionLabels.featuresEyebrow}</p>
+            <h2 id="features-heading" className="section-h2">{sectionLabels.featuresH2}</h2>
+            <p className="section-desc">{sectionLabels.featuresDesc}</p>
+            <FeatureGrid
+              language={language}
+              onModeSelect={handleModeSelect}
+              onOpenSound={() => {
+                setActivePanel('sound');
+                scrollToRef(voiceRef);
+              }}
+            />
+          </section>
+
+          {/* ---- How It Works ---- */}
+          <section ref={howRef} className="how-section" aria-labelledby="how-heading">
+            <div className="how-inner">
+              <p className="section-eyebrow">{sectionLabels.howEyebrow}</p>
+              <h2 id="how-heading" className="section-h2">{sectionLabels.howH2}</h2>
+              <div className="how-steps">
+                {howSteps.map((step, i) => (
+                  <div key={i} className="how-step">
+                    <div className="how-step-num" aria-hidden="true">{i + 1}</div>
+                    <h3 className="how-step-title">{step.title}</h3>
+                    <p className="how-step-desc">{step.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* ---- Capability Indicators ---- */}
+          <section className="capability-section" aria-labelledby="capability-heading">
+            <p className="section-eyebrow">{sectionLabels.capabilityEyebrow}</p>
+            <h2 id="capability-heading" className="section-h2">{sectionLabels.capabilityH2}</h2>
+            <div className="capability-cards">
+              {capabilities.map((cap, i) => (
+                <div key={i} className="capability-card">
+                  <span className={`capability-badge ${cap.type}`}>
+                    {cap.type === 'local'
+                      ? sectionLabels.localBadge
+                      : cap.type === 'ai'
+                        ? sectionLabels.aiBadge
+                        : sectionLabels.expBadge}
+                  </span>
+                  <h3 className="capability-card-title">{cap.title}</h3>
+                  <p className="capability-card-desc">{cap.desc}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* ---- Footer ---- */}
+          <footer className="site-footer" role="contentinfo">
+            <div className="footer-inner">
+              <div className="footer-brand">
+                <p className="footer-title">SVARASIGHT</p>
+                <p className="footer-tagline">{sectionLabels.footerTagline}</p>
+                <div className="footer-langs" aria-label={sectionLabels.footerLangLabel}>
+                  {LANGUAGES.map((lang) => (
+                    <span key={lang.code} className="footer-lang-pill">
+                      {lang.nativeLabel}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="footer-a11y" role="note">
+                <strong>{sectionLabels.footerA11yLabel} </strong>
+                {sectionLabels.footerA11y}
+              </div>
+            </div>
+            <div className="footer-bottom">
+              {sectionLabels.footerBottom}
+            </div>
+          </footer>
+        </div>
+      </div>
+    </>
+  );
+}
