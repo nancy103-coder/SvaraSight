@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     # Upload limits & CORS
     max_upload_size_mb: int = 10
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173"
+    cors_origin_regex: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -32,7 +33,15 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins: List[str] = []
+        for raw_origin in self.cors_origins.split(","):
+            origin = raw_origin.strip().rstrip("/")
+            if not origin:
+                continue
+            if not origin.startswith(("http://", "https://")):
+                origin = f"https://{origin}"
+            origins.append(origin)
+        return origins
 
     @property
     def configured_providers(self) -> dict[str, bool]:

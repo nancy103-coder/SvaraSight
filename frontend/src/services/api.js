@@ -1,4 +1,13 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+function resolveApiBase() {
+  const raw = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  if (!raw) return '/api';
+  if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')) {
+    return raw.replace(/\/+$/, '');
+  }
+  return `https://${raw.replace(/\/+$/, '')}/api`;
+}
+
+const API_BASE = resolveApiBase();
 
 async function parseJsonResponse(response) {
   let payload = null;
