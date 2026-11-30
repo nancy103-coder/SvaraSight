@@ -16,6 +16,7 @@ class Settings(BaseSettings):
 
     # Optional external AI provider keys (never hardcoded)
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
     openai_api_key: str = ""
     sarvam_api_key: str = ""
 

@@ -1,4 +1,6 @@
+from collections import OrderedDict
 from datetime import datetime, timezone
+import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -11,8 +13,58 @@ from app.schemas import (
     LanguageCode,
     VisionUploadResponse,
 )
-from app.services.ai_provider import generate_ai_text, generate_ai_vision
+from app.services.ai_provider import (
+    AIResult,
+    generate_ai_text_result,
+    generate_ai_vision_result,
+)
 from app.services.ocr_service import extract_structured_fields, extract_text_from_image
+
+_IMAGE_CACHE_MAX_ITEMS = 40
+_IMAGE_CACHE_TTL_SECONDS = 1800
+_IMAGE_CACHE: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+
+
+def _prune_image_cache() -> None:
+    now = time.monotonic()
+    expired = [
+        key
+        for key, item in _IMAGE_CACHE.items()
+        if now - item["created_at"] > _IMAGE_CACHE_TTL_SECONDS
+    ]
+    for key in expired:
+        _IMAGE_CACHE.pop(key, None)
+    while len(_IMAGE_CACHE) > _IMAGE_CACHE_MAX_ITEMS:
+        _IMAGE_CACHE.popitem(last=False)
+
+
+def _cache_uploaded_image(
+    *,
+    raw_bytes: bytes,
+    content_type: str,
+    filename: str,
+    extracted_text: str,
+) -> str:
+    _prune_image_cache()
+    image_id = str(uuid.uuid4())
+    _IMAGE_CACHE[image_id] = {
+        "raw_bytes": raw_bytes,
+        "content_type": content_type,
+        "filename": filename,
+        "extracted_text": extracted_text,
+        "created_at": time.monotonic(),
+    }
+    return image_id
+
+
+def _get_cached_image(image_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not image_id:
+        return None
+    _prune_image_cache()
+    item = _IMAGE_CACHE.get(image_id)
+    if item is not None:
+        _IMAGE_CACHE.move_to_end(image_id)
+    return item
 
 MODE_CAPABILITIES: List[CapabilityItem] = [
     CapabilityItem(
@@ -169,18 +221,43 @@ def _local_query_fallback(payload: AssistantRequest) -> Tuple[str, List[str]]:
 
 
 async def process_assistant_query(payload: AssistantRequest, settings: Settings) -> AssistantResponse:
-    """Process a voice/text assistant request with real AI when configured, or honest local fallback."""
+    """Process a voice/text assistant request with real AI (including cached image follow-ups) or honest fallback."""
     headline = _MODE_HEADLINES[payload.mode][payload.language]
+    prompt_clean = payload.prompt.strip()
 
-    ai_reply = await generate_ai_text(
-        prompt=payload.prompt.strip(),
-        mode=payload.mode,
-        language=payload.language,
-        settings=settings,
-        context=payload.context,
+    image_id = (
+        str(payload.context.get("image_id")).strip()
+        if payload.context and payload.context.get("image_id")
+        else None
     )
+    cached_image = _get_cached_image(image_id)
 
-    if ai_reply:
+    if cached_image is not None:
+        history = (
+            payload.context.get("history")
+            if payload.context and isinstance(payload.context.get("history"), list)
+            else None
+        )
+        ai_result: AIResult = await generate_ai_vision_result(
+            raw_bytes=cached_image["raw_bytes"],
+            content_type=cached_image["content_type"],
+            mode=payload.mode,
+            language=payload.language,
+            question=prompt_clean,
+            ocr_text=cached_image.get("extracted_text", ""),
+            settings=settings,
+            history=history,
+        )
+    else:
+        ai_result = await generate_ai_text_result(
+            prompt=prompt_clean,
+            mode=payload.mode,
+            language=payload.language,
+            settings=settings,
+            context=payload.context,
+        )
+
+    if ai_result.text:
         ai_hints = {
             LanguageCode.EN: ["Ask a follow-up question or say 'Repeat that'."],
             LanguageCode.HI: ["अनुवर्ती प्रश्न पूछें या 'दोहराओ' कहें।"],
@@ -190,7 +267,7 @@ async def process_assistant_query(payload: AssistantRequest, settings: Settings)
             request_id=str(uuid.uuid4()),
             mode=payload.mode,
             language=payload.language,
-            spoken_response=ai_reply,
+            spoken_response=ai_result.text,
             headline=headline,
             action_hints=ai_hints.get(payload.language, ai_hints[LanguageCode.EN]),
             provider_mode=_provider_mode(settings),
@@ -201,6 +278,15 @@ async def process_assistant_query(payload: AssistantRequest, settings: Settings)
         )
 
     spoken_response, hints = _local_query_fallback(payload)
+    disclaimer = _FALLBACK_DISCLAIMERS[payload.language]
+    response_source = "local-fallback"
+
+    if ai_result.error_code and ai_result.error_code != "missing_key" and ai_result.error_message:
+        disclaimer = ai_result.error_message
+        response_source = "unavailable"
+        if not (payload.context and payload.context.get("extracted_text")):
+            spoken_response = ai_result.error_message
+
     return AssistantResponse(
         request_id=str(uuid.uuid4()),
         mode=payload.mode,
@@ -209,9 +295,9 @@ async def process_assistant_query(payload: AssistantRequest, settings: Settings)
         headline=headline,
         action_hints=hints,
         provider_mode=_provider_mode(settings),
-        response_source="local-fallback",
+        response_source=response_source,
         ai_available=False,
-        disclaimer=_FALLBACK_DISCLAIMERS[payload.language],
+        disclaimer=disclaimer,
         timestamp=_utc_timestamp(),
     )
 
@@ -249,7 +335,14 @@ async def process_vision_upload(
     extracted_text = str(ocr_result.get("extracted_text") or "")
     extracted_fields = extract_structured_fields(extracted_text)
 
-    ai_vision_text = await generate_ai_vision(
+    image_id = _cache_uploaded_image(
+        raw_bytes=raw_bytes,
+        content_type=content_type,
+        filename=filename,
+        extracted_text=extracted_text,
+    )
+
+    ai_vision_result = await generate_ai_vision_result(
         raw_bytes=raw_bytes,
         content_type=content_type,
         mode=mode,
@@ -258,10 +351,14 @@ async def process_vision_upload(
         ocr_text=extracted_text,
         settings=settings,
     )
+    ai_vision_text = ai_vision_result.text
 
     safety_alerts = _mode_safety_notes(mode)
     detected_elements: List[str] = []
     disclaimer: Optional[str] = None
+
+    if ai_vision_result.error_code and ai_vision_result.error_code != "missing_key" and ai_vision_result.error_message:
+        safety_alerts.append(ai_vision_result.error_message)
 
     if ai_vision_text:
         spoken_summary = ai_vision_text
@@ -349,7 +446,10 @@ async def process_vision_upload(
                 )
                 disclaimer = "Image description and currency identification require a configured AI vision key."
         else:
-            if language == LanguageCode.KN:
+            if ai_vision_result.error_message and ai_vision_result.error_code != "missing_key":
+                spoken_summary = f"Image '{filename}' was received, but AI vision failed: {ai_vision_result.error_message}"
+                disclaimer = ai_vision_result.error_message
+            elif language == LanguageCode.KN:
                 spoken_summary = f"'{filename}' ಚಿತ್ರವನ್ನು ಈಗ ವಿಶ್ಲೇಷಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ ಮತ್ತು ಓದಬಹುದಾದ ಪಠ್ಯ ಕಂಡುಬಂದಿಲ್ಲ."
                 disclaimer = "ಚಿತ್ರ ಸ್ಪಷ್ಟವಾಗಿದೆಯೇ, ಬೆಳಕು ಸರಿಯಾಗಿದೆಯೇ ಮತ್ತು AI API ಕೀ ಮಾನ್ಯವಾಗಿದೆಯೇ ಪರಿಶೀಲಿಸಿ."
             elif language == LanguageCode.HI:
@@ -368,6 +468,7 @@ async def process_vision_upload(
 
     return VisionUploadResponse(
         request_id=str(uuid.uuid4()),
+        image_id=image_id,
         mode=mode,
         language=language,
         filename=filename,

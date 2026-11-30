@@ -402,6 +402,7 @@ export default function App() {
 
       if (
         lastUploadedImage?.file &&
+        !lastUploadedImage?.imageId &&
         health?.ai_mode === 'configured' &&
         ['seeing_assistant', 'document_reader', 'smart_shopping', 'public_transport'].includes(activeModeId)
       ) {
@@ -445,6 +446,7 @@ export default function App() {
           language,
           context: {
             history: historyPayload,
+            image_id: lastUploadedImage?.imageId || undefined,
             extracted_text: lastExtractedText || undefined,
             extracted_fields:
               Object.keys(lastExtractedFields).length > 0 ? lastExtractedFields : undefined,
@@ -513,6 +515,11 @@ export default function App() {
           language,
           question,
         });
+        if (result.image_id) {
+          setLastUploadedImage((prev) =>
+            prev ? { ...prev, imageId: result.image_id } : prev
+          );
+        }
         if (result.extracted_text) {
           setLastExtractedText(result.extracted_text);
         }

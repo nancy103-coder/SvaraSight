@@ -63,6 +63,7 @@ class AssistantResponse(BaseModel):
 
 class VisionUploadResponse(BaseModel):
     request_id: str
+    image_id: Optional[str] = None
     mode: AssistantMode
     language: LanguageCode
     filename: str

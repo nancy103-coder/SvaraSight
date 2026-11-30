@@ -23,7 +23,7 @@ async def upload_image(
     question: str = Form(default=""),
     settings: Settings = Depends(get_settings),
 ) -> VisionUploadResponse:
-    content_type = (file.content_type or "").lower()
+    content_type = (file.content_type or "").split(";")[0].strip().lower()
     if content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
