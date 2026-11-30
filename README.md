@@ -90,7 +90,7 @@ npm run dev
 ### Environment Variables & API Configuration
 
 Copy `.env.example` to `.env` if you want to enable external AI providers (secrets stay on the backend and are never exposed to the frontend):
-- `GEMINI_API_KEY` — Enables Gemini 2.0 Flash text & vision analysis
+- `GEMINI_API_KEY` — Enables Gemini `gemini-3.5-flash-lite` text & vision analysis
 - `OPENAI_API_KEY` — Enables OpenAI `gpt-4o-mini` text & vision analysis
 - `SARVAM_API_KEY` — Enables Sarvam AI text responses
 - `MAX_UPLOAD_SIZE_MB` — Upload size limit (default `10`)
