@@ -24,6 +24,9 @@ const PANEL_COPY = {
     cameraLoading: 'Initializing camera…',
     cameraStarting: 'Starting camera, please hold steady.',
     analyzing: 'Analyzing what I see, one moment.',
+    capturingStatus: 'Capturing image…',
+    analyzingStatus: 'Analyzing image…',
+    resultLabel: 'Result',
     cameraNotReady: 'Camera video stream is not ready yet. Please try again.',
     captureFailed: 'Could not capture an image from the camera. Please try again.',
     activeImageLabel: 'Last Captured Image:',
@@ -54,6 +57,9 @@ const PANEL_COPY = {
     cameraLoading: 'कैमरा शुरू हो रहा है…',
     cameraStarting: 'कैमरा शुरू हो रहा है, कृपया स्थिर रहें।',
     analyzing: 'मैं देख रहा हूँ, एक क्षण रुकें।',
+    capturingStatus: 'फ़ोटो कैप्चर हो रही है…',
+    analyzingStatus: 'छवि का विश्लेषण हो रहा है…',
+    resultLabel: 'परिणाम',
     cameraNotReady: 'कैमरा वीडियो स्ट्रीम अभी तैयार नहीं है। कृपया फिर प्रयास करें।',
     captureFailed: 'कैमरे से फ़ोटो कैप्चर नहीं हो सकी। कृपया फिर प्रयास करें।',
     activeImageLabel: 'अंतिम कैप्चर की गई छवि:',
@@ -65,14 +71,26 @@ const PANEL_COPY = {
 };
 
 export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
-  { activeMode, language = 'en', onUploadImage, onProgressSpeak, isBusy, activeImage },
+  {
+    activeMode,
+    language = 'en',
+    onUploadImage,
+    onProgressSpeak,
+    onUnlockAudio,
+    isBusy,
+    activeImage,
+    latestResult,
+  },
   ref
 ) {
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraLoading, setCameraLoading] = useState(false);
+  const [localBusy, setLocalBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
   const [facingMode, setFacingMode] = useState('environment');
   const [cameraError, setCameraError] = useState('');
   const [question, setQuestion] = useState('');
+  const busy = Boolean(isBusy || localBusy);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const fileRef = useRef(null);
@@ -280,10 +298,12 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
   }, [facingMode]);
 
   const captureFrame = async (overrideQuestion = null, overrideMode = null) => {
-    if (isBusy || captureInFlightRef.current) {
+    if (busy || captureInFlightRef.current) {
       return { ok: false, reason: 'busy' };
     }
     captureInFlightRef.current = true;
+    setLocalBusy(true);
+    setStatusMessage(t.capturingStatus);
 
     try {
       if (!hasLiveStream()) {
@@ -335,17 +355,31 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
         typeof overrideQuestion === 'string' && overrideQuestion.trim()
           ? overrideQuestion.trim()
           : question;
+
+      setStatusMessage(t.analyzingStatus);
+      let uploadDone = false;
       const analyzeTimer = window.setTimeout(() => {
-        onProgressSpeak?.(t.analyzing);
+        if (!uploadDone) {
+          onProgressSpeak?.(t.analyzing);
+        }
       }, 650);
       const uploaded = await onUploadImage(file, effectiveQuestion, overrideMode);
+      uploadDone = true;
       window.clearTimeout(analyzeTimer);
       if (uploaded === false) {
         return { ok: false, reason: 'upload_failed' };
       }
       return { ok: true };
+    } catch (err) {
+      const msg = err?.message || t.captureFailed;
+      setCameraError(msg);
+      return { ok: false, reason: 'error', message: msg };
     } finally {
       captureInFlightRef.current = false;
+      if (mountedRef.current) {
+        setLocalBusy(false);
+        setStatusMessage('');
+      }
     }
   };
 
@@ -405,23 +439,34 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
         <button
           type="button"
           className="btn-primary"
-          onClick={() => fileRef.current?.click()}
-          disabled={isBusy}
+          onClick={() => {
+            onUnlockAudio?.();
+            fileRef.current?.click();
+          }}
+          disabled={busy}
         >
           <CameraIcon />
           <span>{activeMode?.id === 'document_reader' ? t.uploadDocBtn : t.uploadBtn}</span>
         </button>
 
         {!cameraActive ? (
-          <button type="button" className="btn-secondary" onClick={() => startCamera(facingMode)} disabled={isBusy || cameraLoading}>
+          <button type="button" className="btn-secondary" onClick={() => startCamera(facingMode)} disabled={busy || cameraLoading}>
             <span>{t.startCamera}</span>
           </button>
         ) : (
           <>
-            <button type="button" className="btn-primary" onClick={() => captureFrame()} disabled={isBusy}>
-              <span>{t.captureBtn}</span>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                onUnlockAudio?.();
+                captureFrame();
+              }}
+              disabled={busy}
+            >
+              <span>{busy ? t.analyzingStatus : t.captureBtn}</span>
             </button>
-            <button type="button" className="btn-secondary" onClick={handleSwitchCamera} disabled={isBusy || cameraLoading}>
+            <button type="button" className="btn-secondary" onClick={handleSwitchCamera} disabled={busy || cameraLoading}>
               <span>{t.switchCamera} ({facingMode === 'environment' ? t.rearCamera : t.frontCamera})</span>
             </button>
             <button type="button" className="btn-secondary" onClick={() => stopCamera(true)}>
@@ -431,9 +476,34 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
         )}
       </div>
 
+      {(statusMessage || busy) && (
+        <div className="safety-result" role="status" aria-live="polite">
+          <strong>{statusMessage || t.analyzingStatus}</strong>
+        </div>
+      )}
+
       {cameraError && (
         <div className="error-box" role="alert">
           {cameraError}
+        </div>
+      )}
+
+      {latestResult?.text && !busy && (
+        <div
+          className={latestResult.source === 'unavailable' ? 'error-box' : 'safety-result'}
+          role={latestResult.source === 'unavailable' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          <div className="turn-meta">
+            <strong>{latestResult.headline || t.resultLabel}</strong>
+            {latestResult.source && (
+              <span className="source-badge">{latestResult.source}</span>
+            )}
+          </div>
+          <p className="turn-text">{latestResult.text}</p>
+          {latestResult.disclaimer && (
+            <p className="turn-disclaimer">{latestResult.disclaimer}</p>
+          )}
         </div>
       )}
 

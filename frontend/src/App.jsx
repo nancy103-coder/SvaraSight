@@ -672,7 +672,7 @@ export default function App() {
             },
           });
         } else {
-          voice.speakText(summaryText);
+          voice.speakText(summaryText, { force: true });
         }
         return true;
       } catch {
@@ -683,7 +683,7 @@ export default function App() {
           text: visionCopy.uploadFailed,
           source: 'unavailable',
         });
-        voice.speakText(visionCopy.uploadFailed);
+        voice.speakText(visionCopy.uploadFailed, { force: true });
         return false;
       } finally {
         isUploadingRef.current = false;
@@ -893,8 +893,10 @@ export default function App() {
                         language={language}
                         onUploadImage={handleUploadImage}
                         onProgressSpeak={voice.speakText}
+                        onUnlockAudio={voice.unlockAudio}
                         isBusy={voice.voiceState === 'processing'}
                         activeImage={lastUploadedImage}
+                        latestResult={latestAssistantMessage}
                       />
                     )}
 

@@ -1,10 +1,24 @@
-function resolveApiBase() {
-  const raw = (import.meta.env.VITE_API_BASE_URL || '').trim();
+const DEFAULT_API_BASE =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_API_BASE_URL
+    : '';
+
+export function resolveApiBase(rawInput = DEFAULT_API_BASE) {
+  const raw = (rawInput || '').trim();
   if (!raw) return '/api';
-  if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('/')) {
-    return raw.replace(/\/+$/, '');
+
+  const trimmed = raw.replace(/\/+$/, '');
+  if (trimmed === '/api' || trimmed.endsWith('/api')) {
+    return trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')
+      ? trimmed
+      : `https://${trimmed}`;
   }
-  return `https://${raw.replace(/\/+$/, '')}/api`;
+
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+    return `${trimmed}/api`;
+  }
+
+  return `https://${trimmed}/api`;
 }
 
 const API_BASE = resolveApiBase();
@@ -23,6 +37,10 @@ async function parseJsonResponse(response) {
       payload?.detail ||
       `Request failed with status ${response.status}`;
     throw new Error(message);
+  }
+
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Unexpected response format from server.');
   }
 
   return payload;
@@ -112,5 +130,14 @@ export async function synthesizeSpeech({ text, language, pace = 1.0, signal }) {
     throw error;
   }
 
-  return response.blob();
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('text/html')) {
+    throw new Error('TTS endpoint returned HTML instead of audio.');
+  }
+
+  const blob = await response.blob();
+  if (!blob || blob.size === 0) {
+    throw new Error('TTS endpoint returned empty audio.');
+  }
+  return blob;
 }
