@@ -21,15 +21,6 @@ const SAFETY_COPY = {
     readMsgBtn: 'संदेश सुनें',
     riskLabel: 'जोखिम संकेत',
   },
-  kn: {
-    title: 'ಸ್ಕ್ಯಾಮ್ ಶೀಲ್ಡ್ — ಡಿಜಿಟಲ್ ಸುರಕ್ಷತೆ',
-    note: 'ಸಂಶಯಾಸ್ಪದ SMS, WhatsApp ಸಂದೇಶ, ಇಮೇಲ್ ಅಥವಾ ಪಾವತಿ ಸಂದೇಶವನ್ನು ಪೇಸ್ಟ್ ಮಾಡಿ ಅಥವಾ ಮಾತನಾಡಿ. ಇದು ಅಂತಿಮ ಭದ್ರತಾ ದೃಢೀಕರಣವಲ್ಲ.',
-    placeholder: 'ಸಂಶಯಾಸ್ಪದ SMS, OTP ವಿನಂತಿ ಅಥವಾ ಲಿಂಕ್ ಇಲ್ಲಿ ಹಾಕಿ…',
-    analyzeBtn: 'ಸಂದೇಶ ಪರಿಶೀಲಿಸಿ',
-    analyzingBtn: 'ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ…',
-    readMsgBtn: 'ಸಂದೇಶ ಕೇಳಿ',
-    riskLabel: 'ಅಪಾಯದ ಸೂಚನೆ',
-  },
 };
 
 export const SafetyPanel = forwardRef(function SafetyPanel({ language, initialMessage = '', onSpeak }, ref) {

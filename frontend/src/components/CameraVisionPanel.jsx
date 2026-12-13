@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { CameraIcon } from './Icons';
 
 const PANEL_COPY = {
@@ -13,6 +13,9 @@ const PANEL_COPY = {
     closeCamera: 'Close Camera',
     cameraUnsupported: 'Camera capture is not supported in this browser. Please upload an image file instead.',
     cameraDenied: (msg) => `Camera permission was denied or unavailable (${msg}). You can still upload an image file.`,
+    cameraStarting: 'Starting camera, please hold steady.',
+    cameraNotReady: 'Camera video stream is not ready yet. Please try again.',
+    captureFailed: 'Could not capture an image from the camera. Please try again.',
     activeImageLabel: 'Active Image:',
     followUpReady: 'Follow-up ready',
   },
@@ -27,32 +30,26 @@ const PANEL_COPY = {
     closeCamera: 'कैमरा बंद करें',
     cameraUnsupported: 'इस ब्राउज़र में कैमरा समर्थित नहीं है। कृपया छवि फ़ाइल अपलोड करें।',
     cameraDenied: (msg) => `कैमरा अनुमति अस्वीकृत या अनुपलब्ध (${msg})। आप फ़ाइल अपलोड कर सकते हैं।`,
+    cameraStarting: 'कैमरा शुरू हो रहा है, कृपया स्थिर रहें।',
+    cameraNotReady: 'कैमरा वीडियो स्ट्रीम अभी तैयार नहीं है। कृपया फिर प्रयास करें।',
+    captureFailed: 'कैमरे से फ़ोटो कैप्चर नहीं हो सकी। कृपया फिर प्रयास करें।',
     activeImageLabel: 'सक्रिय छवि:',
     followUpReady: 'अनुवर्ती प्रश्न तैयार',
   },
-  kn: {
-    heading: (modeTitle) => `ಕ್ಯಾಮೆರಾ ಮತ್ತು ಚಿತ್ರ (${modeTitle})`,
-    note: 'ನೀವು ಕ್ಯಾಮೆರಾ ಪ್ರಾರಂಭಿಸಿ ಒತ್ತಿದಾಗ ಮಾತ್ರ ಕ್ಯಾಮೆರಾ ಬಳಸಲಾಗುತ್ತದೆ. AI ವಿಷನ್ ಕೀ ಇಲ್ಲದೆ, SVARASIGHT ಸ್ಥಳೀಯ OCR ಮಾತ್ರ ನಡೆಸುತ್ತದೆ.',
-    questionLabel: 'ಈ ಚಿತ್ರದ ಬಗ್ಗೆ ಐಚ್ಛಿಕ ಪ್ರಶ್ನೆ',
-    questionPlaceholder: 'ಉದಾ: ಒಟ್ಟು ಮೊತ್ತ ಎಷ್ಟು? / ಯಾವ ಬಸ್ ಸಂಖ್ಯೆ ಕಾಣುತ್ತಿದೆ?',
-    uploadBtn: 'ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ',
-    startCamera: 'ಕ್ಯಾಮೆರಾ ಪ್ರಾರಂಭಿಸಿ',
-    captureBtn: 'ಸೆರೆಹಿಡಿಯಿರಿ ಮತ್ತು ವಿಶ್ಲೇಷಿಸಿ',
-    closeCamera: 'ಕ್ಯಾಮೆರಾ ಮುಚ್ಚಿ',
-    cameraUnsupported: 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಕ್ಯಾಮೆರಾ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
-    cameraDenied: (msg) => `ಕ್ಯಾಮೆರಾ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ (${msg}). ನೀವು ಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಬಹುದು.`,
-    activeImageLabel: 'ಸಕ್ರಿಯ ಚಿತ್ರ:',
-    followUpReady: 'ಮುಂದಿನ ಪ್ರಶ್ನೆಗೆ ಸಿದ್ಧ',
-  },
 };
 
-export function CameraVisionPanel({ activeMode, language = 'en', onUploadImage, isBusy, activeImage }) {
+export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
+  { activeMode, language = 'en', onUploadImage, onProgressSpeak, isBusy, activeImage },
+  ref
+) {
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [question, setQuestion] = useState('');
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const fileRef = useRef(null);
+  const captureInFlightRef = useRef(false);
+  const cameraStartPromiseRef = useRef(null);
 
   const t = PANEL_COPY[language] || PANEL_COPY.en;
 
@@ -66,49 +63,150 @@ export function CameraVisionPanel({ activeMode, language = 'en', onUploadImage, 
     return () => stopCamera();
   }, []);
 
+  useEffect(() => {
+    if (cameraActive && streamRef.current && videoRef.current && videoRef.current.srcObject !== streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play?.().catch(() => {});
+    }
+  }, [cameraActive]);
+
+  const waitForVideoReady = (timeoutMs = 8000) =>
+    new Promise((resolve) => {
+      const startedAt = Date.now();
+
+      const checkReady = () => {
+        const video = videoRef.current;
+        if (video && streamRef.current && video.srcObject !== streamRef.current) {
+          video.srcObject = streamRef.current;
+          video.play?.().catch(() => {});
+        }
+        if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          resolve(true);
+          return;
+        }
+        if (!streamRef.current || Date.now() - startedAt >= timeoutMs) {
+          resolve(false);
+          return;
+        }
+        window.requestAnimationFrame(checkReady);
+      };
+
+      window.requestAnimationFrame(checkReady);
+    });
+
   const startCamera = async () => {
+    if (streamRef.current) {
+      setCameraActive(true);
+      const ready = await waitForVideoReady();
+      return ready
+        ? { ok: true }
+        : { ok: false, reason: 'not_ready', message: t.cameraNotReady };
+    }
+    if (cameraStartPromiseRef.current) {
+      return cameraStartPromiseRef.current;
+    }
+
     setCameraError('');
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError(t.cameraUnsupported);
-      return;
+      return { ok: false, reason: 'unsupported', message: t.cameraUnsupported };
     }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+
+    const startPromise = (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false,
+        });
+        streamRef.current = stream;
+        setCameraActive(true);
+
+        const ready = await waitForVideoReady();
+        if (!ready) {
+          setCameraError(t.cameraNotReady);
+          return { ok: false, reason: 'not_ready', message: t.cameraNotReady };
         }
-      }, 50);
-    } catch (err) {
-      setCameraError(t.cameraDenied(err.message || 'error'));
+        return { ok: true };
+      } catch (err) {
+        const msg = t.cameraDenied(err?.message || 'error');
+        setCameraError(msg);
+        return { ok: false, reason: 'permission_denied', message: msg };
+      } finally {
+        cameraStartPromiseRef.current = null;
+      }
+    })();
+
+    cameraStartPromiseRef.current = startPromise;
+    return startPromise;
+  };
+
+  const captureFrame = async () => {
+    if (isBusy || captureInFlightRef.current) {
+      return { ok: false, reason: 'busy' };
+    }
+    captureInFlightRef.current = true;
+
+    try {
+      if (!streamRef.current) {
+        const progressTimer = window.setTimeout(() => {
+          onProgressSpeak?.(t.cameraStarting);
+        }, 450);
+        const startResult = await startCamera();
+        window.clearTimeout(progressTimer);
+        if (!startResult.ok) {
+          return startResult;
+        }
+      } else {
+        const ready = await waitForVideoReady(4000);
+        if (!ready) {
+          setCameraError(t.cameraNotReady);
+          return { ok: false, reason: 'not_ready', message: t.cameraNotReady };
+        }
+      }
+
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        setCameraError(t.cameraNotReady);
+        return { ok: false, reason: 'not_ready', message: t.cameraNotReady };
+      }
+
+      setCameraError('');
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        setCameraError(t.captureFailed);
+        return { ok: false, reason: 'capture_failed', message: t.captureFailed };
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+      if (!blob) {
+        setCameraError(t.captureFailed);
+        return { ok: false, reason: 'capture_failed', message: t.captureFailed };
+      }
+
+      const file = new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' });
+      stopCamera();
+      const uploaded = await onUploadImage(file, question);
+      if (uploaded === false) {
+        return { ok: false, reason: 'upload_failed' };
+      }
+      return { ok: true };
+    } finally {
+      captureInFlightRef.current = false;
     }
   };
 
-  const captureFrame = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(
-      (blob) => {
-        if (blob) {
-          const file = new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' });
-          onUploadImage(file, question);
-          stopCamera();
-        }
-      },
-      'image/jpeg',
-      0.9
-    );
-  };
+  useImperativeHandle(
+    ref,
+    () => ({
+      captureAndAnalyze: captureFrame,
+      isCameraRunning: () => Boolean(streamRef.current),
+    }),
+    [isBusy, language, onProgressSpeak, onUploadImage, question]
+  );
 
   return (
     <div className="tool-panel" aria-labelledby="camera-panel-heading">
@@ -197,4 +295,4 @@ export function CameraVisionPanel({ activeMode, language = 'en', onUploadImage, 
       )}
     </div>
   );
-}
+});

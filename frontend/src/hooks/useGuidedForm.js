@@ -21,16 +21,6 @@ const FIELDS = {
       prompt: 'आपसे कैसे संपर्क किया जाए, जैसे फ़ोन या ईमेल? यह केवल इस सत्र में रहेगा और कहीं नहीं भेजा जाएगा।',
     },
   ],
-  kn: [
-    { key: 'fullName', label: 'ಪೂರ್ಣ ಹೆಸರು', prompt: 'ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರು ಏನು?' },
-    { key: 'city', label: 'ನಗರ', prompt: 'ನೀವು ಯಾವ ನಗರ ಅಥವಾ ಪಟ್ಟಣದಲ್ಲಿ ವಾಸಿಸುತ್ತೀರಿ?' },
-    { key: 'assistance', label: 'ಸಹಾಯ', prompt: 'ನಿಮಗೆ ಯಾವ ರೀತಿಯ ಸಹಾಯ ಬೇಕು?' },
-    {
-      key: 'contact',
-      label: 'ಸಂಪರ್ಕ',
-      prompt: 'ನಿಮ್ಮನ್ನು ಹೇಗೆ ಸಂಪರ್ಕಿಸಬೇಕು, ಫೋನ್ ಅಥವಾ ಇಮೇಲ್? ಇದು ಈ ಸೆಷನ್‌ನಲ್ಲೇ ಉಳಿಯುತ್ತದೆ.',
-    },
-  ],
 };
 
 const EMPTY = { fullName: '', city: '', assistance: '', contact: '' };
@@ -44,7 +34,7 @@ function summary(fields, values) {
 }
 
 function isConfirm(text) {
-  return /^(yes|yeah|confirm|confirmed|correct|that's right|thats right|finish|done|हाँ|हां|सही|पुष्टि|ಹೌದು|ಸರಿ|ದೃಢೀಕರಿಸು)$/i.test(
+  return /^(yes|yeah|confirm|confirmed|correct|that's right|thats right|finish|done|हाँ|हां|सही|पुष्टि)$/i.test(
     text
   );
 }
@@ -78,20 +68,6 @@ const FORM_SPEECH = {
     progressReview: 'समीक्षा',
     progressDone: 'पूर्ण',
   },
-  kn: {
-    didNotCatch: 'ಉತ್ತರ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.',
-    startingNew: (p) => `ಹೊಸ ಮಾದರಿ ಫಾರ್ಮ್ ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ. ${p}`,
-    alreadyDone: 'ಈ ಮಾದರಿ ಫಾರ್ಮ್ ಈಗಾಗಲೇ ಪೂರ್ಣಗೊಂಡಿದೆ. ಯಾವುದೂ ಹೊರಗೆ ಕಳುಹಿಸಲಾಗಿಲ್ಲ.',
-    confirmed: 'ದೃಢೀಕರಿಸಲಾಗಿದೆ. ಈ ಉತ್ತರಗಳನ್ನು ಈ ಬ್ರೌಸರ್ ಸೆಷನ್‌ನಲ್ಲಿ ಮಾತ್ರ ಉಳಿಸಲಾಗಿದೆ.',
-    updated: (label, val, sum) => `${label} ಅನ್ನು ${val} ಗೆ ನವೀಕರಿಸಲಾಗಿದೆ. ${sum}. ಸರಿಯಿದ್ದರೆ ದೃಢೀಕರಿಸು ಎಂದು ಹೇಳಿ.`,
-    restartFromStart: (p) => `ಮೊದಲಿನಿಂದ ಉತ್ತರಗಳನ್ನು ಸರಿಪಡಿಸೋಣ. ${p}`,
-    reviewPrompt: (sum) => `ಈ ಉತ್ತರಗಳು ಸರಿಯಿದ್ದರೆ ದೃಢೀಕರಿಸು ಎಂದು ಹೇಳಿ. ${sum}`,
-    savedNext: (label, val, nextP) => `${label} ಉಳಿಸಲಾಗಿದೆ: ${val}. ${nextP}`,
-    reviewSummary: (sum) => `ನಾನು ಕೇಳಿದ ವಿವರಗಳು: ${sum}. ಮುಗಿಸಲು ದೃಢೀಕರಿಸು ಎಂದು ಹೇಳಿ.`,
-    progressAsk: (s, total) => `ಪ್ರಶ್ನೆ ${s} / ${total}`,
-    progressReview: 'ಪರಿಶೀಲನೆ',
-    progressDone: 'ಪೂರ್ಣಗೊಂಡಿದೆ',
-  },
 };
 
 export function useGuidedForm(language = 'en') {
@@ -117,7 +93,7 @@ export function useGuidedForm(language = 'en') {
       }
 
       if (phase === 'done') {
-        if (/^(start over|reset|new form|फिर से|ಹೊಸ ಫಾರ್ಮ್)$/i.test(cleaned)) {
+        if (/^(start over|reset|new form|फिर से)$/i.test(cleaned)) {
           begin();
           return { spoken: t.startingNew(fields[0].prompt) };
         }

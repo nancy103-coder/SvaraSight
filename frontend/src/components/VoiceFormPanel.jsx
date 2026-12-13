@@ -22,16 +22,6 @@ const FORM_COPY = {
     confirmBtn: 'फॉर्म की पुष्टि करें',
     resetBtn: 'नया फॉर्म शुरू करें',
   },
-  kn: {
-    title: 'ಧ್ವನಿ ಫಾರ್ಮ್ ಸಹಾಯಕ',
-    note: 'ಒಮ್ಮೆಗೆ ಒಂದು ಉತ್ತರವನ್ನು ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ. ಉತ್ತರಗಳು ಈ ಬ್ರೌಸರ್ ಸೆಷನ್‌ನಲ್ಲಿ ಮಾತ್ರ ಉಳಿಯುತ್ತವೆ.',
-    saveNext: 'ಉಳಿಸಿ ಮತ್ತು ಮುಂದುವರಿಯಿರಿ',
-    reviewTitle: 'ಉತ್ತರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ದೃಢೀಕರಿಸಿ',
-    doneTitle: 'ಫಾರ್ಮ್ ಪೂರ್ಣಗೊಂಡಿದೆ (ಸ್ಥಳೀಯ ಸೆಷನ್ ಮಾತ್ರ)',
-    correctBtn: 'ತಿದ್ದುಪಡಿ',
-    confirmBtn: 'ಫಾರ್ಮ್ ದೃಢೀಕರಿಸಿ',
-    resetBtn: 'ಹೊಸ ಫಾರ್ಮ್ ಪ್ರಾರಂಭಿಸಿ',
-  },
 };
 
 export const VoiceFormPanel = forwardRef(function VoiceFormPanel({ language = 'en', onSpeak }, ref) {

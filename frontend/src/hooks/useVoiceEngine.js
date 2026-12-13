@@ -41,21 +41,6 @@ function selectVoiceForLocale(voices, locale) {
 }
 
 function getVoiceMessages(language) {
-  if (language === 'kn') {
-    return {
-      micDenied:
-        'ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಅನುಮತಿಸಿ ಅಥವಾ ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ.',
-      asrUnsupported:
-        'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ದಯವಿಟ್ಟು ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ.',
-      localeUnsupported:
-        'ಈ ಬ್ರೌಸರ್ ಕನ್ನಡ (kn-IN) ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆಯನ್ನು ಬೆಂಬಲಿಸುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ ಅಥವಾ Google Chrome ಬಳಸಿ.',
-      handsFreeUnsupported:
-        'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಹ್ಯಾಂಡ್ಸ್-ಫ್ರೀ ಕೇಳುವಿಕೆ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ನೀವು ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಬಹುದು.',
-      startFailed: 'ಕೇಳಲು ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.',
-      genericError: (err) =>
-        `ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆ ಸಮಸ್ಯೆ (${err}). ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು ಆರ್ಬ್ ಒತ್ತಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.`,
-    };
-  }
   if (language === 'hi') {
     return {
       micDenied:
@@ -361,7 +346,7 @@ export function useVoiceEngine({ language, onTranscript }) {
       voicesRef.current = voices;
       const matchedVoice = selectVoiceForLocale(voices, activeLocale);
 
-      // Do not silently use an English voice when the user selected Kannada/Hindi and no
+      // Do not silently use an English voice when the user selected Hindi and no
       // matching TTS voice is installed in the browser/OS.
       if (voices.length > 0 && !matchedVoice && language !== 'en') {
         setTtsVoiceAvailable(false);

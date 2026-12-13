@@ -4,7 +4,7 @@ import { ConversationFeed } from './components/ConversationFeed';
 import { DemoPanel } from './components/DemoPanel';
 import { FeatureGrid } from './components/FeatureGrid';
 import { SiteHeader } from './components/SiteHeader';
-import { FeatureIcon, SpeakerIcon } from './components/Icons';
+import { FeatureIcon } from './components/Icons';
 import { MemoryPanel } from './components/MemoryPanel';
 import { SafetyPanel } from './components/SafetyPanel';
 import { SoundAwarenessPanel } from './components/SoundAwarenessPanel';
@@ -71,15 +71,6 @@ const CAPABILITIES = {
     { type: 'ai', title: 'AI वार्तालाप', desc: 'गहन प्रश्नोत्तर के लिए API कुंजी जरूरी है।' },
     { type: 'experimental', title: 'ध्वनि जागरूकता', desc: 'केवल ध्वनि स्तर मापता है (प्रायोगिक)।' },
   ],
-  kn: [
-    { type: 'local', title: 'ಲೋಕಲ್ OCR', desc: 'ಬಿಲ್, ಲೇಬಲ್ ಮತ್ತು ದಾಖಲೆಗಳಿಂದ ಮುದ್ರಿತ ಪಠ್ಯ ಓದುತ್ತದೆ.' },
-    { type: 'local', title: 'ಧ್ವನಿ ಆಜ್ಞೆಗಳು', desc: 'ಎಲ್ಲಾ ನ್ಯಾವಿಗೇಶನ್ ಮತ್ತು ಮೆಮೊರಿ ಇಂಟರ್ನೆಟ್ ಇಲ್ಲದೆ ಕಾರ್ಯ ನಿರ್ವಹಿಸುತ್ತದೆ.' },
-    { type: 'local', title: 'ವೈಯಕ್ತಿಕ ಸ್ಮರಣೆ', desc: 'ವಸ್ತುಗಳ ಸ್ಥಳ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಸ್ಥಳೀಯವಾಗಿ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ.' },
-    { type: 'local', title: 'ಸ್ಕ್ಯಾಮ್ ಶೀಲ್ಡ್', desc: 'ಸ್ಥಳೀಯ ನಿಯಮಗಳಿಂದ ಸಂಶಯಾಸ್ಪದ ಸಂದೇಶ ಪತ್ತೆ ಮಾಡುತ್ತದೆ.' },
-    { type: 'ai', title: 'AI ದೃಶ್ಯ ವಿವರಣೆ', desc: 'Gemini ಅಥವಾ OpenAI API ಕೀ ಅಗತ್ಯವಿದೆ.' },
-    { type: 'ai', title: 'AI ಸಂಭಾಷಣೆ', desc: 'ಆಳವಾದ ಪ್ರಶ್ನೋತ್ತರಕ್ಕೆ API ಕೀ ಅಗತ್ಯ.' },
-    { type: 'experimental', title: 'ಧ್ವನಿ ಜಾಗೃತಿ', desc: 'ಪರಿಸರ ಶಬ್ದ ಮಟ್ಟ ಮಾತ್ರ ಅಳೆಯುತ್ತದೆ (ಪ್ರಾಯೋಗಿಕ).' },
-  ],
 };
 
 const HOW_STEPS = {
@@ -102,18 +93,26 @@ const HOW_STEPS = {
     { title: 'SVARASIGHT प्रोसेस करता है', desc: 'आपकी विनती स्थानीय रूप से या AI से हल होती है।' },
     { title: 'उत्तर सुनें', desc: 'स्पष्ट बोला गया उत्तर पाएं और अनुवर्ती प्रश्न पूछें।' },
   ],
-  kn: [
-    { title: 'ಮಾತನಾಡಿ ಅಥವಾ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', desc: 'ಆರ್ಬ್ ಒತ್ತಿ ಅಥವಾ ದಾಖಲೆ ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.' },
-    { title: 'SVARASIGHT ಪ್ರಕ್ರಿಯೆಗೊಳಿಸುತ್ತದೆ', desc: 'ನಿಮ್ಮ ವಿನಂತಿ ಸ್ಥಳೀಯವಾಗಿ ಅಥವಾ AI ಮೂಲಕ ನಿಭಾಯಿಸಲಾಗುತ್ತದೆ.' },
-    { title: 'ಉತ್ತರ ಕೇಳಿ', desc: 'ಸ್ಪಷ್ಟ ಮಾತಿನ ಉತ್ತರ ಪಡೆಯಿರಿ ಮತ್ತು ಮುಂದಿನ ಪ್ರಶ್ನೆ ಕೇಳಿ.' },
-  ],
+};
+
+const VISION_VOICE_COPY = {
+  en: {
+    cameraNotStarted: 'Camera is not started yet. Press Start Camera first, or upload an image.',
+    uploadFailed: 'Image upload failed. Please check your connection and try again.',
+    analysisFailed: 'Image analysis failed. Please try again.',
+  },
+  hi: {
+    cameraNotStarted: 'कैमरा अभी शुरू नहीं हुआ है। पहले कैमरा शुरू करें दबाएं, या फ़ोटो अपलोड करें।',
+    uploadFailed: 'फ़ोटो अपलोड विफल रहा। कृपया कनेक्शन जांचें और फिर प्रयास करें।',
+    analysisFailed: 'छवि विश्लेषण विफल रहा। कृपया फिर प्रयास करें।',
+  },
 };
 
 const SECTION_LABELS = {
   en: {
     featuresEyebrow: 'What SVARASIGHT Can Do',
     featuresH2: 'Everything you need, voice-first',
-    featuresDesc: 'Eight intelligent features designed for accessibility, all working locally by default.',
+    featuresDesc: 'Six intelligent features designed for accessibility, all working locally by default.',
     capabilityEyebrow: 'Honest Capability Indicators',
     capabilityH2: 'What runs locally vs. what needs AI',
     howEyebrow: 'Simple by Design',
@@ -131,7 +130,7 @@ const SECTION_LABELS = {
   hi: {
     featuresEyebrow: 'SVARASIGHT क्या कर सकता है',
     featuresH2: 'सब कुछ, वॉइस-फर्स्ट',
-    featuresDesc: 'एक्सेसिबिलिटी के लिए डिज़ाइन किए गए आठ स्मार्ट फ़ीचर, स्थानीय रूप से काम करते हैं।',
+    featuresDesc: 'एक्सेसिबिलिटी के लिए डिज़ाइन किए गए छह स्मार्ट फ़ीचर, स्थानीय रूप से काम करते हैं।',
     capabilityEyebrow: 'ईमानदार क्षमता संकेतक',
     capabilityH2: 'क्या स्थानीय है और क्या AI के लिए',
     howEyebrow: 'सरल डिज़ाइन',
@@ -145,24 +144,6 @@ const SECTION_LABELS = {
     localBadge: '⚡ स्थानीय',
     aiBadge: '✨ वैकल्पिक AI',
     expBadge: '🔬 प्रायोगिक',
-  },
-  kn: {
-    featuresEyebrow: 'SVARASIGHT ಏನು ಮಾಡಬಲ್ಲದು',
-    featuresH2: 'ಎಲ್ಲವೂ, ಧ್ವನಿ-ಮೊದಲ',
-    featuresDesc: 'ಪ್ರವೇಶ್ಯತೆಗಾಗಿ ವಿನ್ಯಾಸಗೊಳಿಸಿದ ಎಂಟು ಸ್ಮಾರ್ಟ್ ವೈಶಿಷ್ಟ್ಯಗಳು, ಸ್ಥಳೀಯವಾಗಿ ಕಾರ್ಯ ನಿರ್ವಹಿಸುತ್ತವೆ.',
-    capabilityEyebrow: 'ಸ್ಪಷ್ಟ ಸಾಮರ್ಥ್ಯ ಸೂಚಕಗಳು',
-    capabilityH2: 'ಯಾವುದು ಸ್ಥಳೀಯ ಮತ್ತು ಯಾವುದು AI ಬೇಕು',
-    howEyebrow: 'ಸರಳ ವಿನ್ಯಾಸ',
-    howH2: 'ಹೇಗೆ ಕಾರ್ಯ ನಿರ್ವಹಿಸುತ್ತದೆ',
-    footerTagline: 'ಧ್ವನಿ-ಮೊದಲ ಪ್ರವೇಶ್ಯತಾ ಸಹಾಯಕ',
-    footerLangLabel: 'ಬೆಂಬಲಿತ ಭಾಷೆಗಳು:',
-    footerA11yLabel: 'ಪ್ರವೇಶ್ಯತೆ:',
-    footerA11y:
-      'SVARASIGHT ಪ್ರವೇಶ್ಯತೆಯನ್ನು ಕೇಂದ್ರದಲ್ಲಿ ಇರಿಸಿ ನಿರ್ಮಿಸಲಾಗಿದೆ — ಕೀಬೋರ್ಡ್ ನ್ಯಾವಿಗೇಶನ್, ಸ್ಕ್ರೀನ್ ರೀಡರ್, ಹೈ ಕಾಂಟ್ರಾಸ್ಟ್ ಮತ್ತು 44px ಟಚ್ ಟಾರ್ಗೆಟ್‌ಗಳು.',
-    footerBottom: 'SVARASIGHT · ಧ್ವನಿ-ಮೊದಲ ಪ್ರವೇಶ್ಯತೆ · ಕಾಳಜಿಯಿಂದ ನಿರ್ಮಿಸಲಾಗಿದೆ',
-    localBadge: '⚡ ಸ್ಥಳೀಯ',
-    aiBadge: '✨ ಐಚ್ಛಿಕ AI',
-    expBadge: '🔬 ಪ್ರಾಯೋಗಿಕ',
   },
 };
 
@@ -198,6 +179,10 @@ export default function App() {
 
   const voiceFormRef = useRef(null);
   const safetyPanelRef = useRef(null);
+  const cameraPanelRef = useRef(null);
+  const cameraMountWaitersRef = useRef([]);
+  const isUploadingRef = useRef(false);
+  const captureCommandInFlightRef = useRef(false);
 
   const activeMode = useMemo(
     () => getModeMeta(activeModeId, language),
@@ -232,6 +217,31 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
+
+  useEffect(() => {
+    if (activePanel === 'camera' && cameraPanelRef.current && cameraMountWaitersRef.current.length > 0) {
+      const waiters = cameraMountWaitersRef.current.splice(0);
+      waiters.forEach((resolve) => resolve(cameraPanelRef.current));
+    }
+  }, [activePanel]);
+
+  const waitForCameraPanelMount = useCallback((timeoutMs = 2000) => {
+    if (cameraPanelRef.current) {
+      return Promise.resolve(cameraPanelRef.current);
+    }
+    return new Promise((resolve) => {
+      let timerId = null;
+      const done = (panel) => {
+        if (timerId !== null) window.clearTimeout(timerId);
+        resolve(panel);
+      };
+      cameraMountWaitersRef.current.push(done);
+      timerId = window.setTimeout(() => {
+        cameraMountWaitersRef.current = cameraMountWaitersRef.current.filter((fn) => fn !== done);
+        resolve(cameraPanelRef.current);
+      }, timeoutMs);
+    });
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.highContrast = String(highContrast);
@@ -378,6 +388,47 @@ export default function App() {
         return;
       }
 
+      if (matched?.intent === 'capture_and_analyze') {
+        if (captureCommandInFlightRef.current || isUploadingRef.current || voice.voiceState === 'processing') {
+          return;
+        }
+        captureCommandInFlightRef.current = true;
+        const visionCopy = VISION_VOICE_COPY[language] || VISION_VOICE_COPY.en;
+        const seeingMeta = getModeMeta('seeing_assistant', language);
+
+        try {
+          if (activePanel !== 'camera') {
+            setActiveModeId('seeing_assistant');
+            setActivePanel('camera');
+          }
+          const panel = await waitForCameraPanelMount();
+          if (!panel) {
+            appendTurn({
+              role: 'assistant',
+              headline: seeingMeta.title,
+              text: visionCopy.cameraNotStarted,
+              source: 'local-command',
+            });
+            voice.speakText(visionCopy.cameraNotStarted);
+            return;
+          }
+
+          const captureResult = await panel.captureAndAnalyze();
+          if (!captureResult?.ok && captureResult?.message) {
+            appendTurn({
+              role: 'assistant',
+              headline: seeingMeta.title,
+              text: captureResult.message,
+              source: 'local-command',
+            });
+            voice.speakText(captureResult.message);
+          }
+        } finally {
+          captureCommandInFlightRef.current = false;
+        }
+        return;
+      }
+
       if (matched && runMatchedHandler()) {
         return;
       }
@@ -497,6 +548,10 @@ export default function App() {
 
   const handleUploadImage = useCallback(
     async (file, question = '') => {
+      if (isUploadingRef.current) return;
+      isUploadingRef.current = true;
+      const visionCopy = VISION_VOICE_COPY[language] || VISION_VOICE_COPY.en;
+
       const previewUrl = URL.createObjectURL(file);
       setLastUploadedImage((prev) => {
         if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
@@ -531,20 +586,22 @@ export default function App() {
           ...(result.detected_elements || []),
           ...(result.safety_alerts || []),
         ];
+        const summaryText = result.spoken_summary || visionCopy.analysisFailed;
 
         appendTurn({
           role: 'assistant',
           headline: `${activeMode.title} (${result.filename})`,
-          text: result.spoken_summary,
+          text: summaryText,
           details: combinedDetails,
           disclaimer: result.disclaimer,
           source: result.response_source,
         });
         voice.setProcessing(false);
-        voice.speakText(result.spoken_summary);
+        voice.speakText(summaryText);
+        return true;
       } catch (err) {
         voice.setProcessing(false);
-        const msg = err.message || 'Image upload failed.';
+        const msg = err?.message ? `${visionCopy.uploadFailed} (${err.message})` : visionCopy.uploadFailed;
         appendTurn({
           role: 'assistant',
           headline: 'Image Analysis Error',
@@ -552,6 +609,9 @@ export default function App() {
           source: 'unavailable',
         });
         voice.speakText(msg);
+        return false;
+      } finally {
+        isUploadingRef.current = false;
       }
     },
     [activeMode.title, activeModeId, appendTurn, language, voice]
@@ -706,9 +766,11 @@ export default function App() {
 
                     {activePanel === 'camera' && (
                       <CameraVisionPanel
+                        ref={cameraPanelRef}
                         activeMode={activeMode}
                         language={language}
                         onUploadImage={handleUploadImage}
+                        onProgressSpeak={voice.speakText}
                         isBusy={voice.voiceState === 'processing'}
                         activeImage={lastUploadedImage}
                       />
@@ -785,18 +847,6 @@ export default function App() {
                             </button>
                           );
                         })}
-                        <button
-                          type="button"
-                          className="mode-chip-btn"
-                          aria-pressed={activePanel === 'sound'}
-                          onClick={() => setActivePanel((prev) => (prev === 'sound' ? null : 'sound'))}
-                        >
-                          <span className="mode-chip-head">
-                            <SpeakerIcon />
-                            <span className="mode-chip-title">{copy.soundLabel}</span>
-                          </span>
-                          <span className="mode-chip-hint">{copy.soundHint}</span>
-                        </button>
                       </div>
                     </div>
                   )}
@@ -813,10 +863,6 @@ export default function App() {
             <FeatureGrid
               language={language}
               onModeSelect={handleModeSelect}
-              onOpenSound={() => {
-                setActivePanel('sound');
-                scrollToRef(voiceRef);
-              }}
             />
           </section>
 

@@ -127,11 +127,9 @@ export function VoiceOrbStage({
         <div className="voice-lang-warning" role="note" aria-live="polite">
           <span className="voice-lang-warning-icon" aria-hidden="true">⚠</span>
           <span>
-            {language === 'kn'
-              ? 'ಈ ಬ್ರೌಸರ್ ಕನ್ನಡ ಧ್ವನಿ ಗುರುತಿಸುವಿಕೆಯನ್ನು ಬೆಂಬಲಿಸುವುದಿಲ್ಲ. ಟೈಪ್ ಮಾಡಿ ಅಥವಾ Chrome ಬಳಸಿ. ಉಳಿದ ಎಲ್ಲಾ ವೈಶಿಷ್ಟ್ಯಗಳು ಕಾರ್ಯ ನಿರ್ವಹಿಸುತ್ತವೆ.'
-              : language === 'hi'
+            {language === 'hi'
               ? 'यह ब्राउज़र हिंदी वाक् पहचान का समर्थन नहीं करता। कृपया टाइप करें या Chrome उपयोग करें।'
-              : `This browser does not support speech recognition for the selected language. Please type below or use Chrome/Edge.`}
+              : 'This browser does not support speech recognition for the selected language. Please type below or use Chrome/Edge.'}
           </span>
         </div>
       )}
@@ -140,11 +138,9 @@ export function VoiceOrbStage({
         <div className="voice-lang-warning" role="note" aria-live="polite">
           <span className="voice-lang-warning-icon" aria-hidden="true">⚠</span>
           <span>
-            {language === 'kn'
-              ? 'ಕನ್ನಡ TTS ಧ್ವನಿ ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಲಭ್ಯವಿಲ್ಲ. ಧ್ವನಿ ಪ್ರತಿಕ್ರಿಯೆ ಸಿಸ್ಟಮ್ ಡೀಫಾಲ್ಟ್ ಧ್ವನಿಯಲ್ಲಿ ಮಾತನಾಡಬಹುದು. ಕನ್ನಡ ಧ್ವನಿಗಾಗಿ Google Chrome + ಕನ್ನಡ TTS ಸ್ಥಾಪಿಸಿ.'
-              : language === 'hi'
+            {language === 'hi'
               ? 'हिंदी TTS आवाज़ इस ब्राउज़र में उपलब्ध नहीं है। ध्वनि प्रतिक्रिया डिफ़ॉल्ट आवाज़ में बोल सकती है।'
-              : `No voice is available for the selected language in this browser. Audio responses may use the system default voice.`}
+              : 'No voice is available for the selected language in this browser. Audio responses may use the system default voice.'}
           </span>
         </div>
       )}

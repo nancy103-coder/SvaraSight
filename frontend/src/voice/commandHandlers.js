@@ -4,9 +4,8 @@
  */
 
 const HELP_TEXT = {
-  en: 'You can say: Read this document, Describe what is in front of me, Identify this product, Help me fill out a form, Check if this message is a scam, I kept my keys on the desk, Where did I keep my keys, Start guided demo, Repeat, Slower, Faster, Stop, Cancel, or Change language to Hindi or Kannada.',
-  hi: 'आप कह सकते हैं: दस्तावेज़ पढ़ो, मेरे सामने क्या है, उत्पाद पहचानो, फॉर्म भरो, स्कैम जांचो, याद रखो, दोहराओ, धीरे बोलो, तेज़ बोलो, रुको, रद्द करो, या डेमो शुरू।',
-  kn: 'ನೀವು ಹೇಳಬಹುದು: ದಾಖಲೆ ಓದು, ನನ್ನ ಮುಂದೆ ಏನಿದೆ, ಉತ್ಪನ್ನ ಗುರುತಿಸು, ಫಾರ್ಮ್ ಭರ್ತಿ ಮಾಡು, ಸ್ಕ್ಯಾಮ್ ಪರಿಶೀಲಿಸು, ನೆನಪಿಡು, ಮತ್ತೆ ಹೇಳು, ನಿಧಾನ, ರದ್ದು, ಅಥವಾ ಡೆಮೊ ಪ್ರಾರಂಭ.',
+  en: 'You can say: Read this document, Describe what is in front of me, Identify this product, Help me fill out a form, Check if this message is a scam, Read this bus number, Repeat, Slower, Faster, Stop, Cancel, or Change language to Hindi.',
+  hi: 'आप कह सकते हैं: दस्तावेज़ पढ़ो, मेरे सामने क्या है, उत्पाद पहचानो, फॉर्म भरो, स्कैम जांचो, बस नंबर पढ़ो, दोहराओ, धीरे बोलो, तेज़ बोलो, रुको, रद्द करो, या भाषा अंग्रेज़ी में बदलो।',
 };
 
 const COPY = {
@@ -52,23 +51,6 @@ const COPY = {
     forms: 'वॉइस फॉर्म शुरू हो गया है। कुछ भी बाहर नहीं भेजा जाएगा। आपका पूरा नाम क्या है?',
     safety: 'स्कैम शील्ड तैयार है। संदिग्ध संदेश बोलें या पेस्ट करें।',
   },
-  kn: {
-    nothingToRepeat: 'ಪುನರಾವರ್ತಿಸಲು ಹಿಂದಿನ ಉತ್ತರ ಇನ್ನೂ ಇಲ್ಲ.',
-    rateUpdated: (r) => `ಮಾತಿನ ವೇಗವನ್ನು ${r.toFixed(2)}x ಗೆ ಹೊಂದಿಸಲಾಗಿದೆ.`,
-    newChat: 'ಹೊಸ ಸೆಷನ್ ಪ್ರಾರಂಭವಾಗಿದೆ. ನಾನು ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?',
-    cancelled: 'ರದ್ದುಮಾಡಲಾಗಿದೆ. ಮುಖ್ಯ ಸಹಾಯಕನ ಬಳಿ ಹಿಂದಿರುಗಲಾಗಿದೆ.',
-    soundStart: 'ಪ್ರಾಯೋಗಿಕ ಧ್ವನಿ ಜಾಗೃತಿ ತೆರೆಯಲಾಗಿದೆ. ಇದು ಶಬ್ದದ ಮಟ್ಟವನ್ನು ಮಾತ್ರ ಅಳೆಯುತ್ತದೆ.',
-    soundStop: 'ಧ್ವನಿ ಜಾಗೃತಿ ನಿಲ್ಲಿಸಲಾಗಿದೆ.',
-    memorySaved: (txt) => `ಈ ಸಾಧನದಲ್ಲಿ ಮಾತ್ರ ಉಳಿಸಲಾಗಿದೆ: ${txt}.`,
-    memoryMissing: (q) => `"${q}" ಗೆ ಹೊಂದಿಕೆಯಾಗುವ ಯಾವುದೇ ನೆನಪು ಕಂಡುಬಂದಿಲ್ಲ.`,
-    memoryFound: (top) => `ನೀವು ಉಳಿಸಿದ ಮಾಹಿತಿ: ${top}.`,
-    seeing: 'ಕ್ಯಾಮೆರಾ ಮತ್ತು ಅಪ್‌ಲೋಡ್ ಸಿದ್ಧವಾಗಿದೆ. ಚಿತ್ರವನ್ನು ಸೆರೆಹಿಡಿಯಿರಿ ಅಥವಾ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
-    document: 'ಡಾಕ್ಯುಮೆಂಟ್ ರೀಡರ್ ಸಿದ್ಧವಾಗಿದೆ. ಬಿಲ್ ಅಥವಾ ಪತ್ರದ ಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
-    shopping: 'ಸ್ಮಾರ್ಟ್ ಶಾಪಿಂಗ್ ಸಿದ್ಧವಾಗಿದೆ. ಉತ್ಪನ್ನ ಲೇಬಲ್ ಅಥವಾ ರಸೀದಿಯನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
-    transport: 'ಸಾರ್ವಜನಿಕ ಸಾರಿಗೆ ಸಿದ್ಧವಾಗಿದೆ. ಬಸ್ ಬೋರ್ಡ್ ಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ.',
-    forms: 'ಧ್ವನಿ ಫಾರ್ಮ್ ಪ್ರಾರಂಭವಾಗಿದೆ. ಯಾವುದೂ ಹೊರಗೆ ಕಳುಹಿಸಲಾಗುವುದಿಲ್ಲ. ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರು ಏನು?',
-    safety: 'ಸ್ಕ್ಯಾಮ್ ಶೀಲ್ಡ್ ಸಿದ್ಧವಾಗಿದೆ. ಸಂಶಯಾಸ್ಪದ ಸಂದೇಶವನ್ನು ಮಾತನಾಡಿ ಅಥವಾ ಪೇಸ್ಟ್ ಮಾಡಿ.',
-  },
 };
 
 const HEADLINES = {
@@ -105,23 +87,6 @@ const HEADLINES = {
     forms: 'वॉइस फॉर्म',
     safety: 'स्कैम शील्ड',
     demo: 'निर्देशित डेमो',
-  },
-  kn: {
-    repeat: 'ಮತ್ತೆ ಹೇಳಿ',
-    rate: 'ಮಾತಿನ ವೇಗ',
-    language: 'ಭಾಷೆ',
-    help: 'ಧ್ವನಿ ಆಜ್ಞೆಗಳು',
-    newChat: 'ಹೊಸ ಸೆಷನ್',
-    main: 'ಮುಖ್ಯ ಸಹಾಯಕ',
-    sound: 'ಧ್ವನಿ ಜಾಗೃತಿ',
-    memory: 'ವೈಯಕ್ತಿಕ ಸ್ಮರಣೆ',
-    seeing: 'ಸೀಯಿಂಗ್ ಅಸಿಸ್ಟೆಂಟ್',
-    document: 'ಡಾಕ್ಯುಮೆಂಟ್ ರೀಡರ್',
-    shopping: 'ಸ್ಮಾರ್ಟ್ ಶಾಪಿಂಗ್',
-    transport: 'ಸಾರ್ವಜನಿಕ ಸಾರಿಗೆ',
-    forms: 'ಧ್ವನಿ ಫಾರ್ಮ್',
-    safety: 'ಸ್ಕ್ಯಾಮ್ ಶೀಲ್ಡ್',
-    demo: 'ಮಾರ್ಗದರ್ಶಿತ ಡೆಮೊ',
   },
 };
 
@@ -175,7 +140,6 @@ export function createCommandHandlers(ctx) {
       const confirmations = {
         en: 'Language changed to English.',
         hi: 'भाषा हिन्दी में बदल दी गई है।',
-        kn: 'ಭಾಷೆಯನ್ನು ಕನ್ನಡಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗಿದೆ.',
       };
       const hl = HEADLINES[language] || h;
       return {

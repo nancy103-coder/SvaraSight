@@ -21,15 +21,6 @@ const DEMO_UI = {
     badge: 'डेमो नमूना',
     stepLabel: (s, total) => `चरण ${s} / ${total}`,
   },
-  kn: {
-    title: 'ಮಾರ್ಗದರ್ಶಿತ ಹ್ಯಾಕಥಾನ್ ಡೆಮೊ',
-    speakStep: 'ಈ ಹಂತವನ್ನು ಕೇಳಿ',
-    prev: 'ಹಿಂದಿನದು',
-    next: 'ಮುಂದಿನದು',
-    reset: 'ಡೆಮೊ ಮರುಹೊಂದಿಸಿ',
-    badge: 'ಡೆಮೊ ಮಾದರಿ',
-    stepLabel: (s, total) => `ಹಂತ ${s} / ${total}`,
-  },
 };
 
 export function DemoPanel({ language = 'en', banner, onSpeak }) {

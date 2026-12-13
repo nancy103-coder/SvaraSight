@@ -20,18 +20,9 @@ const SOURCE_LABELS = {
     demo: 'डेमो नमूना',
     unavailable: 'अनुपलब्ध',
   },
-  kn: {
-    ai: 'AI',
-    'local-ocr': 'ಲೋಕಲ್ OCR',
-    'local-command': 'ಧ್ವನಿ ಆಜ್ಞೆ',
-    'local-rule': 'ಲೋಕಲ್ ಸುರಕ್ಷತೆ',
-    'local-fallback': 'ಲೋಕಲ್ ಮೋಡ್',
-    demo: 'ಡೆಮೊ ಮಾದರಿ',
-    unavailable: 'ಲಭ್ಯವಿಲ್ಲ',
-  },
 };
 
-const YOU_LABELS = { en: 'You', hi: 'आप', kn: 'ನೀವು' };
+const YOU_LABELS = { en: 'You', hi: 'आप' };
 
 export function ConversationFeed({ messages, onReadAloud, copy, language = 'en' }) {
   const youLabel = YOU_LABELS[language] || YOU_LABELS.en;
