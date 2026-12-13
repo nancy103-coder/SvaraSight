@@ -6,35 +6,61 @@ const PANEL_COPY = {
     heading: (modeTitle) => `Camera & Image (${modeTitle})`,
     note: 'Camera is used only when you press Start Camera to capture a single frame. Without an AI vision key, SVARASIGHT runs local OCR only and never fabricates unseen objects.',
     questionLabel: 'Optional question about this image',
-    questionPlaceholder: 'e.g., What is the total? / Which bus number is shown?',
+    questionPlaceholder: 'e.g., What is on the left? / What is written here?',
     uploadBtn: 'Upload Image',
+    uploadDocBtn: 'Upload Document (PDF, DOCX, JPG, PNG)',
+    fileSelected: (name) => `Selected ${name}. Processing now.`,
     startCamera: 'Start Camera',
+    switchCamera: 'Switch Camera',
+    rearCamera: 'Rear Camera',
+    frontCamera: 'Front Camera',
     captureBtn: 'Capture & Analyze',
     closeCamera: 'Close Camera',
+    httpsRequired: 'Camera access on mobile requires HTTPS. Please open this site over https:// or localhost.',
     cameraUnsupported: 'Camera capture is not supported in this browser. Please upload an image file instead.',
-    cameraDenied: (msg) => `Camera permission was denied or unavailable (${msg}). You can still upload an image file.`,
+    cameraDenied: (msg) => `Camera permission was denied (${msg}). Allow camera access in your browser, or upload an image.`,
+    cameraUnavailable: 'No camera was found on this device. You can still upload an image file.',
+    cameraDisconnected: 'Camera was disconnected. Click Start Camera to reconnect.',
+    cameraLoading: 'Initializing camera…',
     cameraStarting: 'Starting camera, please hold steady.',
+    analyzing: 'Analyzing what I see, one moment.',
     cameraNotReady: 'Camera video stream is not ready yet. Please try again.',
     captureFailed: 'Could not capture an image from the camera. Please try again.',
-    activeImageLabel: 'Active Image:',
+    activeImageLabel: 'Last Captured Image:',
     followUpReady: 'Follow-up ready',
+    cameraActiveBadge: 'Camera Live',
+    cameraLoadingBadge: 'Starting…',
+    cameraOffBadge: 'Camera Off',
   },
   hi: {
-    heading: (modeTitle) => `कैमरा और छवि (${modeTitle})`,
-    note: 'कैमरा केवल तब उपयोग होता है जब आप कैमरा शुरू करें दबाते हैं। AI विज़न कुंजी के बिना, SVARASIGHT केवल स्थानीय OCR चलाता है और अनदेखी वस्तुओं का अनुमान नहीं लगाता।',
+    heading: (modeTitle) => `${modeTitle} — कैमरा और छवि`,
+    note: 'कहें "मेरे आसपास क्या है" या "दस्तावेज़ पढ़ो" — कैमरा अपने आप शुरू होकर फ़ोटो लेगा। आप फ़ाइल अपलोड भी कर सकते हैं।',
     questionLabel: 'इस छवि के बारे में वैकल्पिक प्रश्न',
-    questionPlaceholder: 'जैसे: कुल राशि क्या है? / कौन सा बस नंबर लिखा है?',
+    questionPlaceholder: 'जैसे: बाईं ओर क्या है? / यहाँ क्या लिखा है?',
     uploadBtn: 'फ़ोटो अपलोड करें',
+    uploadDocBtn: 'दस्तावेज़ अपलोड करें (PDF, DOCX, JPG, PNG)',
+    fileSelected: (name) => `फ़ाइल ${name} चुनी गई। प्रोसेस हो रहा है।`,
     startCamera: 'कैमरा शुरू करें',
+    switchCamera: 'कैमरा बदलें',
+    rearCamera: 'पीछे का कैमरा',
+    frontCamera: 'सामने का कैमरा',
     captureBtn: 'कैप्चर और विश्लेषण करें',
     closeCamera: 'कैमरा बंद करें',
+    httpsRequired: 'मोबाइल पर कैमरा चलाने के लिए HTTPS आवश्यक है। कृपया https:// से खोलें।',
     cameraUnsupported: 'इस ब्राउज़र में कैमरा समर्थित नहीं है। कृपया छवि फ़ाइल अपलोड करें।',
-    cameraDenied: (msg) => `कैमरा अनुमति अस्वीकृत या अनुपलब्ध (${msg})। आप फ़ाइल अपलोड कर सकते हैं।`,
+    cameraDenied: (msg) => `कैमरा अनुमति अस्वीकृत (${msg})। ब्राउज़र में अनुमति दें या फ़ाइल अपलोड करें।`,
+    cameraUnavailable: 'इस डिवाइस पर कोई कैमरा नहीं मिला। आप छवि फ़ाइल अपलोड कर सकते हैं।',
+    cameraDisconnected: 'कैमरा डिस्कनेक्ट हो गया। फिर से जोड़ने के लिए कैमरा शुरू करें दबाएं।',
+    cameraLoading: 'कैमरा शुरू हो रहा है…',
     cameraStarting: 'कैमरा शुरू हो रहा है, कृपया स्थिर रहें।',
+    analyzing: 'मैं देख रहा हूँ, एक क्षण रुकें।',
     cameraNotReady: 'कैमरा वीडियो स्ट्रीम अभी तैयार नहीं है। कृपया फिर प्रयास करें।',
     captureFailed: 'कैमरे से फ़ोटो कैप्चर नहीं हो सकी। कृपया फिर प्रयास करें।',
-    activeImageLabel: 'सक्रिय छवि:',
+    activeImageLabel: 'अंतिम कैप्चर की गई छवि:',
     followUpReady: 'अनुवर्ती प्रश्न तैयार',
+    cameraActiveBadge: 'कैमरा सक्रिय',
+    cameraLoadingBadge: 'शुरू हो रहा है…',
+    cameraOffBadge: 'कैमरा बंद',
   },
 };
 
@@ -43,6 +69,8 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
   ref
 ) {
   const [cameraActive, setCameraActive] = useState(false);
+  const [cameraLoading, setCameraLoading] = useState(false);
+  const [facingMode, setFacingMode] = useState('environment');
   const [cameraError, setCameraError] = useState('');
   const [question, setQuestion] = useState('');
   const videoRef = useRef(null);
@@ -50,17 +78,43 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
   const fileRef = useRef(null);
   const captureInFlightRef = useRef(false);
   const cameraStartPromiseRef = useRef(null);
+  const mountedRef = useRef(true);
+  const userStoppedRef = useRef(false);
+  const shouldResumeOnVisibleRef = useRef(false);
 
   const t = PANEL_COPY[language] || PANEL_COPY.en;
 
-  const stopCamera = () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+  const hasLiveStream = () =>
+    Boolean(
+      streamRef.current &&
+        streamRef.current.getVideoTracks().some((track) => track.readyState === 'live')
+    );
+
+  const stopCamera = (explicit = true) => {
+    if (explicit) {
+      userStoppedRef.current = true;
+      shouldResumeOnVisibleRef.current = false;
+    }
+    streamRef.current?.getTracks().forEach((track) => {
+      track.onended = null;
+      track.stop();
+    });
     streamRef.current = null;
-    setCameraActive(false);
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    if (mountedRef.current) {
+      setCameraActive(false);
+      setCameraLoading(false);
+    }
   };
 
   useEffect(() => {
-    return () => stopCamera();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopCamera(false);
+    };
   }, []);
 
   useEffect(() => {
@@ -94,8 +148,8 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
       window.requestAnimationFrame(checkReady);
     });
 
-  const startCamera = async () => {
-    if (streamRef.current) {
+  const startCamera = async (requestedFacing = facingMode) => {
+    if (hasLiveStream() && requestedFacing === facingMode) {
       setCameraActive(true);
       const ready = await waitForVideoReady();
       return ready
@@ -107,19 +161,55 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
     }
 
     setCameraError('');
+    userStoppedRef.current = false;
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setCameraError(t.httpsRequired);
+      return { ok: false, reason: 'insecure_context', message: t.httpsRequired };
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError(t.cameraUnsupported);
       return { ok: false, reason: 'unsupported', message: t.cameraUnsupported };
     }
 
+    if (hasLiveStream()) {
+      stopCamera(false);
+    }
+
+    setCameraLoading(true);
     const startPromise = (async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-          audio: false,
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: requestedFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+        } catch (constraintErr) {
+          if (constraintErr?.name === 'OverconstrainedError') {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          } else {
+            throw constraintErr;
+          }
+        }
+        if (!mountedRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return { ok: false, reason: 'unmounted' };
+        }
+        stream.getVideoTracks().forEach((track) => {
+          track.onended = () => {
+            streamRef.current = null;
+            if (mountedRef.current) {
+              setCameraActive(false);
+              if (!userStoppedRef.current && document.visibilityState === 'visible') {
+                setCameraError(t.cameraDisconnected);
+              }
+            }
+          };
         });
         streamRef.current = stream;
+        setFacingMode(requestedFacing);
         setCameraActive(true);
+        setCameraLoading(false);
 
         const ready = await waitForVideoReady();
         if (!ready) {
@@ -128,9 +218,18 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
         }
         return { ok: true };
       } catch (err) {
-        const msg = t.cameraDenied(err?.message || 'error');
-        setCameraError(msg);
-        return { ok: false, reason: 'permission_denied', message: msg };
+        const errName = err?.name || '';
+        const isNotFound = errName === 'NotFoundError' || errName === 'DevicesNotFoundError';
+        const msg = isNotFound ? t.cameraUnavailable : t.cameraDenied(err?.message || 'error');
+        if (mountedRef.current) {
+          setCameraLoading(false);
+          setCameraError(msg);
+        }
+        return {
+          ok: false,
+          reason: isNotFound ? 'unavailable' : 'permission_denied',
+          message: msg,
+        };
       } finally {
         cameraStartPromiseRef.current = null;
       }
@@ -140,14 +239,54 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
     return startPromise;
   };
 
-  const captureFrame = async () => {
+  const handleSwitchCamera = async () => {
+    const nextFacing = facingMode === 'environment' ? 'user' : 'environment';
+    await startCamera(nextFacing);
+  };
+
+  useEffect(() => {
+    // Automatically request permission and initialize camera on mount; falls back to Start button if blocked.
+    startCamera('environment');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (hasLiveStream()) {
+          shouldResumeOnVisibleRef.current = true;
+          stopCamera(false);
+        }
+      } else if (document.visibilityState === 'visible') {
+        if (shouldResumeOnVisibleRef.current && !userStoppedRef.current) {
+          shouldResumeOnVisibleRef.current = false;
+          startCamera(facingMode);
+        }
+      }
+    };
+    const handlePageHide = () => {
+      if (hasLiveStream()) {
+        shouldResumeOnVisibleRef.current = true;
+        stopCamera(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facingMode]);
+
+  const captureFrame = async (overrideQuestion = null, overrideMode = null) => {
     if (isBusy || captureInFlightRef.current) {
       return { ok: false, reason: 'busy' };
     }
     captureInFlightRef.current = true;
 
     try {
-      if (!streamRef.current) {
+      if (!hasLiveStream()) {
         const progressTimer = window.setTimeout(() => {
           onProgressSpeak?.(t.cameraStarting);
         }, 450);
@@ -171,9 +310,13 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
       }
 
       setCameraError('');
+      const maxDim = 1920;
+      const rawW = video.videoWidth;
+      const rawH = video.videoHeight;
+      const scale = Math.max(rawW, rawH) > maxDim ? maxDim / Math.max(rawW, rawH) : 1;
       const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      canvas.width = Math.max(1, Math.round(rawW * scale));
+      canvas.height = Math.max(1, Math.round(rawH * scale));
       const ctx = canvas.getContext('2d');
       if (!ctx) {
         setCameraError(t.captureFailed);
@@ -188,8 +331,15 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
       }
 
       const file = new File([blob], 'camera-capture.jpg', { type: 'image/jpeg' });
-      stopCamera();
-      const uploaded = await onUploadImage(file, question);
+      const effectiveQuestion =
+        typeof overrideQuestion === 'string' && overrideQuestion.trim()
+          ? overrideQuestion.trim()
+          : question;
+      const analyzeTimer = window.setTimeout(() => {
+        onProgressSpeak?.(t.analyzing);
+      }, 650);
+      const uploaded = await onUploadImage(file, effectiveQuestion, overrideMode);
+      window.clearTimeout(analyzeTimer);
       if (uploaded === false) {
         return { ok: false, reason: 'upload_failed' };
       }
@@ -202,17 +352,23 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
   useImperativeHandle(
     ref,
     () => ({
-      captureAndAnalyze: captureFrame,
-      isCameraRunning: () => Boolean(streamRef.current),
+      captureAndAnalyze: (overrideQuestion = null, overrideMode = null) =>
+        captureFrame(overrideQuestion, overrideMode),
+      isCameraRunning: () => hasLiveStream(),
     }),
     [isBusy, language, onProgressSpeak, onUploadImage, question]
   );
 
   return (
     <div className="tool-panel" aria-labelledby="camera-panel-heading">
-      <h3 id="camera-panel-heading" className="tool-title">
-        {t.heading(activeMode.title)}
-      </h3>
+      <div className="turn-meta" style={{ marginBottom: '0.5rem' }}>
+        <h3 id="camera-panel-heading" className="tool-title" style={{ margin: 0 }}>
+          {t.heading(activeMode.title)}
+        </h3>
+        <span className={`source-badge ${cameraActive ? 'source-ai' : 'source-local-command'}`}>
+          {cameraLoading ? t.cameraLoadingBadge : cameraActive ? t.cameraActiveBadge : t.cameraOffBadge}
+        </span>
+      </div>
       <p className="tool-note">{t.note}</p>
 
       <label htmlFor="vision-question-input" className="tool-label">
@@ -231,11 +387,16 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
         <input
           ref={fileRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
+          accept={
+            activeMode?.id === 'document_reader'
+              ? 'application/pdf,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,image/png,image/jpeg,image/webp'
+              : 'image/png,image/jpeg,image/webp,image/gif'
+          }
           className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) {
+              onProgressSpeak?.(t.fileSelected(file.name));
               onUploadImage(file, question);
               e.target.value = '';
             }
@@ -248,19 +409,22 @@ export const CameraVisionPanel = forwardRef(function CameraVisionPanel(
           disabled={isBusy}
         >
           <CameraIcon />
-          <span>{t.uploadBtn}</span>
+          <span>{activeMode?.id === 'document_reader' ? t.uploadDocBtn : t.uploadBtn}</span>
         </button>
 
         {!cameraActive ? (
-          <button type="button" className="btn-secondary" onClick={startCamera} disabled={isBusy}>
+          <button type="button" className="btn-secondary" onClick={() => startCamera(facingMode)} disabled={isBusy || cameraLoading}>
             <span>{t.startCamera}</span>
           </button>
         ) : (
           <>
-            <button type="button" className="btn-primary" onClick={captureFrame} disabled={isBusy}>
+            <button type="button" className="btn-primary" onClick={() => captureFrame()} disabled={isBusy}>
               <span>{t.captureBtn}</span>
             </button>
-            <button type="button" className="btn-secondary" onClick={stopCamera}>
+            <button type="button" className="btn-secondary" onClick={handleSwitchCamera} disabled={isBusy || cameraLoading}>
+              <span>{t.switchCamera} ({facingMode === 'environment' ? t.rearCamera : t.frontCamera})</span>
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => stopCamera(true)}>
               <span>{t.closeCamera}</span>
             </button>
           </>

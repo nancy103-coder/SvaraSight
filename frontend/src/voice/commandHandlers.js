@@ -4,8 +4,8 @@
  */
 
 const HELP_TEXT = {
-  en: 'You can say: Read this document, Describe what is in front of me, Identify this product, Help me fill out a form, Check if this message is a scam, Read this bus number, Repeat, Slower, Faster, Stop, Cancel, or Change language to Hindi.',
-  hi: 'आप कह सकते हैं: दस्तावेज़ पढ़ो, मेरे सामने क्या है, उत्पाद पहचानो, फॉर्म भरो, स्कैम जांचो, बस नंबर पढ़ो, दोहराओ, धीरे बोलो, तेज़ बोलो, रुको, रद्द करो, या भाषा अंग्रेज़ी में बदलो।',
+  en: 'You can use Seeing Assistant, ScamShield, or Document Reader. Say: What is around me, Find my keys, Read this document, Check if this message is a scam, Pause reading, Continue reading, Stop, or Speak in Hindi.',
+  hi: 'आप सीइंग असिस्टेंट, स्कैम शील्ड या डॉक्यूमेंट रीडर उपयोग कर सकते हैं। कहें: मेरे आसपास क्या है, दस्तावेज़ पढ़ो, स्कैम जांचो, पढ़ना रोको, जारी रखो, या अंग्रेज़ी में बोलो।',
 };
 
 const COPY = {
@@ -13,7 +13,7 @@ const COPY = {
     nothingToRepeat: 'There is no previous assistant response to repeat yet.',
     rateUpdated: (r) => `Speech rate updated to ${r.toFixed(2)}x.`,
     newChat: 'Started a new session. How can I help you?',
-    cancelled: 'Cancelled. Returned to the main assistant.',
+    cancelled: 'Returned to Home. Choose Seeing Assistant, ScamShield, or Document Reader.',
     soundStart:
       'Opened experimental sound awareness. It measures loudness only while active and cannot identify specific sounds.',
     soundStop: 'Sound awareness stopped.',
@@ -38,7 +38,7 @@ const COPY = {
     nothingToRepeat: 'दोहराने के लिए अभी कोई पिछला उत्तर नहीं है।',
     rateUpdated: (r) => `बोलने की गति ${r.toFixed(2)}x पर सेट की गई।`,
     newChat: 'नया सत्र शुरू किया गया। मैं आपकी क्या मदद कर सकता हूँ?',
-    cancelled: 'रद्द किया गया। मुख्य सहायक पर वापस आ गए हैं।',
+    cancelled: 'होम पर वापस आ गए हैं। सीइंग असिस्टेंट, स्कैम शील्ड या डॉक्यूमेंट रीडर चुनें।',
     soundStart: 'प्रायोगिक ध्वनि जागरूकता खोली गई। यह केवल आवाज़ की तीव्रता मापती है।',
     soundStop: 'ध्वनि जागरूकता बंद कर दी गई।',
     memorySaved: (txt) => `केवल इस डिवाइस पर सहेजा गया: ${txt}।`,

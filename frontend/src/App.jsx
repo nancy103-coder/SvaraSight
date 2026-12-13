@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CameraVisionPanel } from './components/CameraVisionPanel';
 import { ConversationFeed } from './components/ConversationFeed';
-import { DemoPanel } from './components/DemoPanel';
-import { FeatureGrid } from './components/FeatureGrid';
-import { SiteHeader } from './components/SiteHeader';
 import { FeatureIcon } from './components/Icons';
-import { MemoryPanel } from './components/MemoryPanel';
 import { SafetyPanel } from './components/SafetyPanel';
-import { SoundAwarenessPanel } from './components/SoundAwarenessPanel';
-import { VoiceFormPanel } from './components/VoiceFormPanel';
+import { SiteHeader } from './components/SiteHeader';
 import { VoiceOrbStage } from './components/VoiceOrbStage';
 import { FEATURE_MODES, LANGUAGES, UI_COPY, getModeMeta } from './data/modes';
-import { usePersonalMemory } from './hooks/usePersonalMemory';
 import { useVoiceEngine } from './hooks/useVoiceEngine';
 import { fetchHealth, queryAssistant, uploadVisionImage } from './services/api';
 import { createCommandHandlers } from './voice/commandHandlers';
@@ -23,127 +17,37 @@ function scrollToRef(ref) {
   ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/* ---- Capability data (honest indicators) ---- */
-const CAPABILITIES = {
-  en: [
-    {
-      type: 'local',
-      title: 'Local OCR',
-      desc: 'Reads printed text from bills, labels and documents entirely on-device using Tesseract.',
-    },
-    {
-      type: 'local',
-      title: 'Voice Commands',
-      desc: 'All voice routing, memory, forms and navigation are processed locally without an internet connection.',
-    },
-    {
-      type: 'local',
-      title: 'Personal Memory',
-      desc: 'Stores and recalls item locations entirely in your browser — nothing leaves your device.',
-    },
-    {
-      type: 'local',
-      title: 'Scam Shield',
-      desc: 'Flags suspicious patterns in messages and links using local rules — no external API required.',
-    },
-    {
-      type: 'ai',
-      title: 'AI Scene Description',
-      desc: 'Requires a configured Gemini or OpenAI API key. Describes images, scenes and objects.',
-    },
-    {
-      type: 'ai',
-      title: 'AI Conversation',
-      desc: 'Deep question-and-answer requires an API key. Local fallback always provides basic assistance.',
-    },
-    {
-      type: 'experimental',
-      title: 'Sound Awareness',
-      desc: 'Monitors ambient sound levels locally using the microphone. Cannot identify specific sounds.',
-    },
-  ],
-  hi: [
-    { type: 'local', title: 'लोकल OCR', desc: 'बिल, लेबल और दस्तावेज़ों से प्रिंटेड टेक्स्ट पढ़ता है।' },
-    { type: 'local', title: 'वॉइस कमांड', desc: 'सभी नेविगेशन और मेमोरी बिना इंटरनेट के काम करते हैं।' },
-    { type: 'local', title: 'पर्सनल मेमोरी', desc: 'सामान की जगह ब्राउज़र में सुरक्षित रहती है।' },
-    { type: 'local', title: 'स्कैम शील्ड', desc: 'स्थानीय नियमों से संदिग्ध संदेश पहचानता है।' },
-    { type: 'ai', title: 'AI दृश्य विवरण', desc: 'Gemini या OpenAI API कुंजी की आवश्यकता है।' },
-    { type: 'ai', title: 'AI वार्तालाप', desc: 'गहन प्रश्नोत्तर के लिए API कुंजी जरूरी है।' },
-    { type: 'experimental', title: 'ध्वनि जागरूकता', desc: 'केवल ध्वनि स्तर मापता है (प्रायोगिक)।' },
-  ],
-};
-
-const HOW_STEPS = {
-  en: [
-    {
-      title: 'Speak or Upload',
-      desc: 'Tap the orb to speak a command, or upload a photo of a document, label or scene.',
-    },
-    {
-      title: 'SVARASIGHT Processes',
-      desc: 'Your request is handled locally (voice, OCR, memory) or sent to an AI model when configured.',
-    },
-    {
-      title: 'Hear the Answer',
-      desc: 'Receive a clear spoken explanation. Repeat, slow down, or ask a follow-up question at any time.',
-    },
-  ],
-  hi: [
-    { title: 'बोलें या अपलोड करें', desc: 'ऑर्ब दबाएं या दस्तावेज़ की फ़ोटो अपलोड करें।' },
-    { title: 'SVARASIGHT प्रोसेस करता है', desc: 'आपकी विनती स्थानीय रूप से या AI से हल होती है।' },
-    { title: 'उत्तर सुनें', desc: 'स्पष्ट बोला गया उत्तर पाएं और अनुवर्ती प्रश्न पूछें।' },
-  ],
-};
-
 const VISION_VOICE_COPY = {
   en: {
     cameraNotStarted: 'Camera is not started yet. Press Start Camera first, or upload an image.',
-    uploadFailed: 'Image upload failed. Please check your connection and try again.',
-    analysisFailed: 'Image analysis failed. Please try again.',
+    uploadFailed: 'I could not analyze that image right now. Please try again.',
+    analysisFailed: 'I could not analyze that image. Please try again.',
+    connectionFailed: 'I could not reach the assistant right now. Please check your connection and try again.',
   },
   hi: {
     cameraNotStarted: 'कैमरा अभी शुरू नहीं हुआ है। पहले कैमरा शुरू करें दबाएं, या फ़ोटो अपलोड करें।',
-    uploadFailed: 'फ़ोटो अपलोड विफल रहा। कृपया कनेक्शन जांचें और फिर प्रयास करें।',
+    uploadFailed: 'मैं अभी इस छवि का विश्लेषण नहीं कर सका। कृपया फिर प्रयास करें।',
     analysisFailed: 'छवि विश्लेषण विफल रहा। कृपया फिर प्रयास करें।',
+    connectionFailed: 'मैं अभी सहायक से जुड़ नहीं सका। कृपया कनेक्शन जांचें और फिर प्रयास करें।',
   },
 };
 
 const SECTION_LABELS = {
   en: {
-    featuresEyebrow: 'What SVARASIGHT Can Do',
-    featuresH2: 'Everything you need, voice-first',
-    featuresDesc: 'Six intelligent features designed for accessibility, all working locally by default.',
-    capabilityEyebrow: 'Honest Capability Indicators',
-    capabilityH2: 'What runs locally vs. what needs AI',
-    howEyebrow: 'Simple by Design',
-    howH2: 'How it works',
-    footerTagline: 'Voice-First Accessibility Companion',
+    footerTagline: 'Voice-First Visual Companion',
     footerLangLabel: 'Supported languages:',
     footerA11yLabel: 'Accessibility:',
     footerA11y:
       'SVARASIGHT is designed with accessibility at its core. Keyboard navigation, screen reader support, high contrast, reduced motion, and minimum 44 px touch targets are built in.',
-    footerBottom: 'SVARASIGHT · Voice-first accessibility · Built with care',
-    localBadge: '⚡ Local',
-    aiBadge: '✨ Optional AI',
-    expBadge: '🔬 Experimental',
+    footerBottom: 'SVARASIGHT · Voice-first Seeing Assistant',
   },
   hi: {
-    featuresEyebrow: 'SVARASIGHT क्या कर सकता है',
-    featuresH2: 'सब कुछ, वॉइस-फर्स्ट',
-    featuresDesc: 'एक्सेसिबिलिटी के लिए डिज़ाइन किए गए छह स्मार्ट फ़ीचर, स्थानीय रूप से काम करते हैं।',
-    capabilityEyebrow: 'ईमानदार क्षमता संकेतक',
-    capabilityH2: 'क्या स्थानीय है और क्या AI के लिए',
-    howEyebrow: 'सरल डिज़ाइन',
-    howH2: 'यह कैसे काम करता है',
-    footerTagline: 'वॉइस-फर्स्ट एक्सेसिबिलिटी साथी',
+    footerTagline: 'वॉइस-फर्स्ट विज़ुअल साथी',
     footerLangLabel: 'समर्थित भाषाएं:',
     footerA11yLabel: 'सुलभता:',
     footerA11y:
       'SVARASIGHT सुलभता को केंद्र में रखकर बनाया गया है — कीबोर्ड नेविगेशन, स्क्रीन रीडर, उच्च कंट्रास्ट और 44px टच टारगेट।',
-    footerBottom: 'SVARASIGHT · वॉइस-फर्स्ट सुलभता · देखभाल के साथ निर्मित',
-    localBadge: '⚡ स्थानीय',
-    aiBadge: '✨ वैकल्पिक AI',
-    expBadge: '🔬 प्रायोगिक',
+    footerBottom: 'SVARASIGHT · वॉइस-फर्स्ट सीइंग असिस्टेंट',
   },
 };
 
@@ -157,29 +61,30 @@ export default function App() {
   );
   const [activeModeId, setActiveModeId] = useState(FEATURE_MODES[0].id);
   const [activePanel, setActivePanel] = useState(null);
+  const [srAnnouncement, setSrAnnouncement] = useState('');
   const [pendingSafetyMsg, setPendingSafetyMsg] = useState('');
+  const [lastSafetyContext, setLastSafetyContext] = useState(null);
   const [promptText, setPromptText] = useState('');
   const [messages, setMessages] = useState([]);
   const [lastExtractedText, setLastExtractedText] = useState('');
   const [lastExtractedFields, setLastExtractedFields] = useState({});
   const [lastUploadedImage, setLastUploadedImage] = useState(null);
-  const [workflowsOpen, setWorkflowsOpen] = useState(false);
+  const [docSession, setDocSession] = useState({
+    paragraphs: [],
+    currentIndex: 0,
+    status: 'idle',
+  });
   const [health, setHealth] = useState(null);
 
-  // Section refs for smooth scroll navigation
   const voiceRef = useRef(null);
-  const featuresRef = useRef(null);
-  const howRef = useRef(null);
 
-  const memory = usePersonalMemory();
   const copy = UI_COPY[language] || UI_COPY.en;
   const sectionLabels = SECTION_LABELS[language] || SECTION_LABELS.en;
-  const capabilities = CAPABILITIES[language] || CAPABILITIES.en;
-  const howSteps = HOW_STEPS[language] || HOW_STEPS.en;
 
-  const voiceFormRef = useRef(null);
-  const safetyPanelRef = useRef(null);
   const cameraPanelRef = useRef(null);
+  const safetyPanelRef = useRef(null);
+  const homeHeadingRef = useRef(null);
+  const featureHeadingRef = useRef(null);
   const cameraMountWaitersRef = useRef([]);
   const isUploadingRef = useRef(false);
   const captureCommandInFlightRef = useRef(false);
@@ -224,6 +129,20 @@ export default function App() {
       waiters.forEach((resolve) => resolve(cameraPanelRef.current));
     }
   }, [activePanel]);
+
+  useEffect(() => {
+    if (activePanel) {
+      const meta = getModeMeta(activeModeId, language);
+      setSrAnnouncement(`${meta.title} opened.`);
+      window.setTimeout(() => featureHeadingRef.current?.focus(), 40);
+    }
+  }, [activePanel, activeModeId, language]);
+
+  const navigateHome = useCallback(() => {
+    setActivePanel(null);
+    setSrAnnouncement(language === 'hi' ? 'होम स्क्रीन पर वापस।' : 'Returned to Home screen.');
+    window.setTimeout(() => homeHeadingRef.current?.focus(), 40);
+  }, [language]);
 
   const waitForCameraPanelMount = useCallback((timeoutMs = 2000) => {
     if (cameraPanelRef.current) {
@@ -280,8 +199,7 @@ export default function App() {
       if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
       return null;
     });
-    setPendingSafetyMsg('');
-    setActivePanel(null);
+    setActivePanel('camera');
   }, [voice]);
 
   // Keyboard shortcuts
@@ -307,7 +225,7 @@ export default function App() {
       } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (lastSpoken) {
           e.preventDefault();
-          voice.speakText(lastSpoken);
+          voice.speakText(lastSpoken, { force: true });
         }
       }
     };
@@ -320,6 +238,8 @@ export default function App() {
       const cleaned = (rawText || '').trim();
       if (!cleaned) return;
 
+      voice.unlockAudio();
+      voice.stopSpeaking();
       setPromptText('');
       appendTurn({ role: 'user', text: cleaned });
 
@@ -329,13 +249,12 @@ export default function App() {
         const handlers = createCommandHandlers({
           language,
           lastSpoken,
-          memory,
           setLanguage,
           setActivePanel,
           resetConversation,
           stopSpeaking: voice.stopSpeaking,
           interrupt: voice.interrupt,
-          speakText: voice.speakText,
+          speakText: (txt) => voice.speakText(txt, { force: true }),
           adjustSpeechRate: voice.adjustSpeechRate,
         });
 
@@ -344,9 +263,12 @@ export default function App() {
 
         const outcome = handler(matched.params);
         if (outcome.modeSwitch) setActiveModeId(outcome.modeSwitch);
-        if (outcome.openPanel !== undefined) setActivePanel(outcome.openPanel);
-        if (outcome.restartForm) {
-          window.setTimeout(() => voiceFormRef.current?.restart(), 0);
+        if (outcome.openPanel !== undefined) {
+          if (outcome.openPanel === null) {
+            navigateHome();
+          } else {
+            setActivePanel(outcome.openPanel);
+          }
         }
         if (outcome.analyzeMessage) {
           setPendingSafetyMsg(outcome.analyzeMessage);
@@ -370,63 +292,193 @@ export default function App() {
         return;
       }
 
-      if (activePanel === 'forms' && voiceFormRef.current) {
-        const spoken = voiceFormRef.current.handleVoiceInput(cleaned);
-        if (spoken) {
-          appendTurn({
-            role: 'assistant',
-            headline: activeMode.title,
-            text: spoken,
-            source: 'local-command',
-          });
+      if (activePanel === 'safety' && !matched && safetyPanelRef.current) {
+        // If we already analyzed a message/screenshot and user asks a follow-up (e.g. "Why is this risky?"),
+        // send to assistant with safety context; otherwise analyze the dictated text as a suspicious message.
+        const isFollowUp =
+          Boolean(lastSafetyContext) &&
+          /\b(why|what|how|should i|safe|explain|tell me more|risk|क्यों|क्या|कैसे|सुरक्षित)\b/i.test(cleaned);
+        if (!isFollowUp) {
+          safetyPanelRef.current.analyzeVoiceMessage(cleaned);
+          return;
         }
-        return;
       }
 
-      if (activePanel === 'safety' && !matched && safetyPanelRef.current) {
-        safetyPanelRef.current.analyzeVoiceMessage(cleaned);
-        return;
+      if (
+        matched &&
+        [
+          'doc_pause',
+          'doc_resume',
+          'doc_stop',
+          'doc_next',
+          'doc_prev',
+          'doc_heading',
+          'doc_find_date',
+          'doc_find_amount',
+          'doc_summarize',
+          'doc_read_all',
+        ].includes(matched.intent)
+      ) {
+        const paras = docSession.paragraphs;
+        const hasDoc = paras.length > 0 || Boolean(lastExtractedText);
+        if (!hasDoc) {
+          const noDocMsg =
+            language === 'hi'
+              ? 'अभी कोई दस्तावेज़ नहीं पढ़ा गया है। पहले "दस्तावेज़ पढ़ो" कहें।'
+              : 'No document has been read yet. Say "Read this document" first.';
+          appendTurn({ role: 'assistant', headline: 'Document Reader', text: noDocMsg, source: 'local-command' });
+          voice.speakText(noDocMsg);
+          return;
+        }
+
+        const startReadingFrom = (idx, prefix = '') => {
+          const safeIdx = Math.max(0, Math.min(idx, Math.max(0, paras.length - 1)));
+          const slice = paras.length > 0 ? paras.slice(safeIdx) : [lastExtractedText];
+          const items = prefix ? [prefix, ...slice] : slice;
+          const offset = prefix ? 1 : 0;
+          setDocSession((prev) => ({ ...prev, currentIndex: safeIdx, status: 'reading' }));
+          voice.speakSequence(items, {
+            force: true,
+            onItemStart: (i) => {
+              if (i >= offset) {
+                setDocSession((prev) => ({ ...prev, currentIndex: safeIdx + (i - offset), status: 'reading' }));
+              }
+            },
+            onComplete: () => {
+              setDocSession((prev) => ({ ...prev, status: 'done' }));
+            },
+          });
+        };
+
+        if (matched.intent === 'doc_pause') {
+          voice.stopSpeaking();
+          setDocSession((prev) => ({ ...prev, status: 'paused' }));
+          const msg = language === 'hi' ? 'पढ़ना रोक दिया गया है।' : 'Reading paused.';
+          appendTurn({ role: 'assistant', headline: 'Document Reader', text: msg, source: 'local-command' });
+          return;
+        }
+        if (matched.intent === 'doc_stop') {
+          voice.stopSpeaking();
+          setDocSession((prev) => ({ ...prev, status: 'idle', currentIndex: 0 }));
+          const msg = language === 'hi' ? 'पढ़ना बंद कर दिया गया है।' : 'Stopped reading.';
+          appendTurn({ role: 'assistant', headline: 'Document Reader', text: msg, source: 'local-command' });
+          return;
+        }
+        if (matched.intent === 'doc_resume') {
+          startReadingFrom(docSession.currentIndex);
+          return;
+        }
+        if (matched.intent === 'doc_next') {
+          if (docSession.currentIndex + 1 >= paras.length) {
+            const msg = language === 'hi' ? 'यह अंतिम पैराग्राफ है।' : 'That was the last paragraph.';
+            appendTurn({ role: 'assistant', headline: 'Document Reader', text: msg, source: 'local-command' });
+            voice.speakText(msg, { force: true });
+            return;
+          }
+          startReadingFrom(docSession.currentIndex + 1);
+          return;
+        }
+        if (matched.intent === 'doc_prev') {
+          startReadingFrom(Math.max(0, docSession.currentIndex - 1));
+          return;
+        }
+        if (matched.intent === 'doc_heading') {
+          const heading = paras[0] || lastExtractedText.split('\n')[0];
+          appendTurn({ role: 'assistant', headline: 'Document Heading', text: heading, source: 'local-ocr' });
+          voice.speakText(heading, { force: true });
+          return;
+        }
+        if (matched.intent === 'doc_read_all') {
+          const intro = language === 'hi' ? 'पूरा दस्तावेज़ पढ़ रहा हूँ।' : 'Reading the whole document.';
+          startReadingFrom(0, intro);
+          return;
+        }
+        if (matched.intent === 'doc_find_date' || matched.intent === 'doc_find_amount') {
+          const q = matched.intent === 'doc_find_date' ? 'what is the date' : 'what is the total amount';
+          const ans = answerFromDocument(q, {
+            extractedText: lastExtractedText,
+            fields: lastExtractedFields,
+            language,
+          });
+          if (ans) {
+            appendTurn({ role: 'assistant', headline: 'Document Reader', text: ans, source: 'local-ocr' });
+            voice.speakText(ans, { force: true });
+            return;
+          }
+        }
+        if (matched.intent === 'doc_summarize') {
+          voice.setProcessing(true);
+          try {
+            const result = await queryAssistant({
+              prompt: cleaned,
+              mode: 'document_reader',
+              language,
+              context: {
+                extracted_text: lastExtractedText,
+                extracted_fields: Object.keys(lastExtractedFields).length > 0 ? lastExtractedFields : undefined,
+              },
+            });
+            appendTurn({
+              role: 'assistant',
+              headline: result.headline,
+              text: result.spoken_response,
+              source: result.response_source || 'ai',
+            });
+            voice.setProcessing(false);
+            voice.speakText(result.spoken_response, { force: true });
+          } catch {
+            voice.setProcessing(false);
+            const errMsg = VISION_VOICE_COPY[language]?.connectionFailed || VISION_VOICE_COPY.en.connectionFailed;
+            voice.speakText(errMsg);
+          }
+          return;
+        }
       }
 
       if (matched?.intent === 'capture_and_analyze') {
-        if (captureCommandInFlightRef.current || isUploadingRef.current || voice.voiceState === 'processing') {
-          return;
-        }
-        captureCommandInFlightRef.current = true;
-        const visionCopy = VISION_VOICE_COPY[language] || VISION_VOICE_COPY.en;
-        const seeingMeta = getModeMeta('seeing_assistant', language);
-
-        try {
-          if (activePanel !== 'camera') {
-            setActiveModeId('seeing_assistant');
-            setActivePanel('camera');
-          }
-          const panel = await waitForCameraPanelMount();
-          if (!panel) {
-            appendTurn({
-              role: 'assistant',
-              headline: seeingMeta.title,
-              text: visionCopy.cameraNotStarted,
-              source: 'local-command',
-            });
-            voice.speakText(visionCopy.cameraNotStarted);
+        const useExisting =
+          Boolean(matched.params?.allowExistingImage) && Boolean(lastUploadedImage?.imageId);
+        if (!useExisting) {
+          if (captureCommandInFlightRef.current || isUploadingRef.current || voice.voiceState === 'processing') {
             return;
           }
+          captureCommandInFlightRef.current = true;
+          const visionCopy = VISION_VOICE_COPY[language] || VISION_VOICE_COPY.en;
+          const targetMode = matched.params?.mode || 'seeing_assistant';
+          const seeingMeta = getModeMeta('seeing_assistant', language);
 
-          const captureResult = await panel.captureAndAnalyze();
-          if (!captureResult?.ok && captureResult?.message) {
-            appendTurn({
-              role: 'assistant',
-              headline: seeingMeta.title,
-              text: captureResult.message,
-              source: 'local-command',
-            });
-            voice.speakText(captureResult.message);
+          try {
+            setActiveModeId(targetMode);
+            if (activePanel !== 'camera') {
+              setActivePanel('camera');
+            }
+            const panel = await waitForCameraPanelMount();
+            if (!panel) {
+              appendTurn({
+                role: 'assistant',
+                headline: seeingMeta.title,
+                text: visionCopy.cameraNotStarted,
+                source: 'local-command',
+              });
+              voice.speakText(visionCopy.cameraNotStarted);
+              return;
+            }
+
+            const captureResult = await panel.captureAndAnalyze(matched.params?.question || '', targetMode);
+            if (!captureResult?.ok && captureResult?.message) {
+              appendTurn({
+                role: 'assistant',
+                headline: seeingMeta.title,
+                text: captureResult.message,
+                source: 'local-command',
+              });
+              voice.speakText(captureResult.message);
+            }
+          } finally {
+            captureCommandInFlightRef.current = false;
           }
-        } finally {
-          captureCommandInFlightRef.current = false;
+          return;
         }
-        return;
       }
 
       if (matched && runMatchedHandler()) {
@@ -454,9 +506,9 @@ export default function App() {
       if (
         lastUploadedImage?.file &&
         !lastUploadedImage?.imageId &&
-        health?.ai_mode === 'configured' &&
-        ['seeing_assistant', 'document_reader', 'smart_shopping', 'public_transport'].includes(activeModeId)
+        health?.ai_mode === 'configured'
       ) {
+        const visionCopy = VISION_VOICE_COPY[language] || VISION_VOICE_COPY.en;
         voice.setProcessing(true);
         try {
           const result = await uploadVisionImage({
@@ -476,15 +528,15 @@ export default function App() {
           voice.setProcessing(false);
           voice.speakText(result.spoken_summary);
           return;
-        } catch (err) {
+        } catch {
           voice.setProcessing(false);
-          const msg = err.message || 'Unable to analyze follow-up question on image.';
-          appendTurn({ role: 'assistant', headline: 'Vision Error', text: msg, source: 'unavailable' });
-          voice.speakText(msg);
+          appendTurn({ role: 'assistant', headline: activeMode.title, text: visionCopy.analysisFailed, source: 'unavailable' });
+          voice.speakText(visionCopy.analysisFailed);
           return;
         }
       }
 
+      const visionCopy = VISION_VOICE_COPY[language] || VISION_VOICE_COPY.en;
       voice.setProcessing(true);
       try {
         const historyPayload = messages.slice(-6).map((m) => ({
@@ -498,7 +550,10 @@ export default function App() {
           context: {
             history: historyPayload,
             image_id: lastUploadedImage?.imageId || undefined,
-            extracted_text: lastExtractedText || undefined,
+            extracted_text:
+              activeModeId === 'digital_safety' && lastSafetyContext
+                ? `Analyzed message: ${lastSafetyContext.message}\nRisk: ${lastSafetyContext.risk_level}\nIndicators: ${(lastSafetyContext.indicators || []).join('; ')}`
+                : lastExtractedText || undefined,
             extracted_fields:
               Object.keys(lastExtractedFields).length > 0 ? lastExtractedFields : undefined,
           },
@@ -514,16 +569,15 @@ export default function App() {
         });
         voice.setProcessing(false);
         voice.speakText(result.spoken_response);
-      } catch (err) {
+      } catch {
         voice.setProcessing(false);
-        const msg = err.message || 'Unable to reach SVARASIGHT backend.';
         appendTurn({
           role: 'assistant',
-          headline: 'Connection Error',
-          text: msg,
+          headline: activeMode.title,
+          text: visionCopy.connectionFailed,
           source: 'unavailable',
         });
-        voice.speakText(msg);
+        voice.speakText(visionCopy.connectionFailed);
       }
     },
     [
@@ -537,19 +591,20 @@ export default function App() {
       lastExtractedText,
       lastSpoken,
       lastUploadedImage,
-      memory,
       messages,
       resetConversation,
       voice,
+      waitForCameraPanelMount,
     ]
   );
 
   handleTranscriptRef.current = processUserInput;
 
   const handleUploadImage = useCallback(
-    async (file, question = '') => {
+    async (file, question = '', modeOverride = null) => {
       if (isUploadingRef.current) return;
       isUploadingRef.current = true;
+      const effectiveMode = modeOverride || activeModeId;
       const visionCopy = VISION_VOICE_COPY[language] || VISION_VOICE_COPY.en;
 
       const previewUrl = URL.createObjectURL(file);
@@ -566,7 +621,7 @@ export default function App() {
       try {
         const result = await uploadVisionImage({
           file,
-          mode: activeModeId,
+          mode: effectiveMode,
           language,
           question,
         });
@@ -597,18 +652,38 @@ export default function App() {
           source: result.response_source,
         });
         voice.setProcessing(false);
-        voice.speakText(summaryText);
+
+        if (effectiveMode === 'document_reader' && result.paragraphs?.length > 0 && result.document_quality !== 'empty') {
+          const intro = language === 'hi' ? 'दस्तावेज़ मिल गया। पढ़ रहा हूँ।' : 'Document ready. Reading now.';
+          setDocSession({
+            paragraphs: result.paragraphs,
+            currentIndex: 0,
+            status: 'reading',
+          });
+          voice.speakSequence([intro, ...result.paragraphs], {
+            force: true,
+            onItemStart: (i) => {
+              if (i >= 1) {
+                setDocSession((prev) => ({ ...prev, currentIndex: i - 1, status: 'reading' }));
+              }
+            },
+            onComplete: () => {
+              setDocSession((prev) => ({ ...prev, status: 'done' }));
+            },
+          });
+        } else {
+          voice.speakText(summaryText);
+        }
         return true;
-      } catch (err) {
+      } catch {
         voice.setProcessing(false);
-        const msg = err?.message ? `${visionCopy.uploadFailed} (${err.message})` : visionCopy.uploadFailed;
         appendTurn({
           role: 'assistant',
-          headline: 'Image Analysis Error',
-          text: msg,
+          headline: activeMode.title,
+          text: visionCopy.uploadFailed,
           source: 'unavailable',
         });
-        voice.speakText(msg);
+        voice.speakText(visionCopy.uploadFailed);
         return false;
       } finally {
         isUploadingRef.current = false;
@@ -632,7 +707,7 @@ export default function App() {
       </a>
 
       <div className="app-shell-full">
-        {/* ---- New Sticky Header ---- */}
+        {/* ---- Sticky Header ---- */}
         <SiteHeader
           language={language}
           onLanguageChange={setLanguage}
@@ -642,9 +717,10 @@ export default function App() {
           onCycleTextSize={cycleTextSize}
           health={health}
           copy={copy}
-          onScrollToVoice={() => scrollToRef(voiceRef)}
-          onScrollToFeatures={() => scrollToRef(featuresRef)}
-          onScrollToHow={() => scrollToRef(howRef)}
+          onScrollToVoice={() => {
+            navigateHome();
+            scrollToRef(voiceRef);
+          }}
           onHelp={() => processUserInput('help')}
         />
 
@@ -662,24 +738,23 @@ export default function App() {
                   {copy.heroTitle}
                 </h1>
 
-                <p className="hero-p">{copy.heroSubtitle}</p>
+                <p className="hero-p" role="status" aria-live="polite">
+                  {copy.welcomeBanner}
+                </p>
 
                 <div className="hero-ctas">
                   <button
                     type="button"
                     className="btn-hero-primary"
-                    onClick={() => voice.beginListening()}
-                    aria-label={copy.startTalking}
+                    onClick={() => {
+                      voice.unlockAudio();
+                      voice.speakText(copy.welcomeMessage, { force: true });
+                      voice.beginListening();
+                    }}
+                    aria-label={voice.audioUnlocked ? copy.startTalking : copy.startAssistant}
                   >
                     <span aria-hidden="true">🎙</span>
-                    <span>{copy.startTalking}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-hero-secondary"
-                    onClick={() => scrollToRef(featuresRef)}
-                  >
-                    {copy.exploreFeatures}
+                    <span>{voice.audioUnlocked ? copy.startTalking : copy.startAssistant}</span>
                   </button>
                 </div>
 
@@ -711,6 +786,7 @@ export default function App() {
                   speechSupported={voice.speechSupported}
                   asrLocaleSupported={voice.asrLocaleSupported}
                   ttsVoiceAvailable={voice.ttsVoiceAvailable}
+                  ttsStatus={voice.ttsStatus}
                   language={language}
                   promptText={promptText}
                   onPromptChange={setPromptText}
@@ -720,20 +796,25 @@ export default function App() {
                   }
                   onStopListening={voice.stopListening}
                   onStopSpeaking={voice.stopSpeaking}
-                  onRepeatLast={() => lastSpoken && voice.speakText(lastSpoken)}
+                  docStatus={docSession.status}
+                  onPauseReading={() => processUserInput('pause reading')}
+                  onResumeReading={() => processUserInput('continue reading')}
+                  onRepeatLast={() => {
+                    voice.unlockAudio();
+                    if (lastSpoken) voice.speakText(lastSpoken, { force: true });
+                  }}
                   onSlower={() => {
                     const rate = voice.adjustSpeechRate(-0.15);
-                    voice.speakText(copy.speechRateAnnounce(rate));
+                    voice.speakText(copy.speechRateAnnounce(rate), { force: true });
                   }}
                   onFaster={() => {
                     const rate = voice.adjustSpeechRate(0.15);
-                    voice.speakText(copy.speechRateAnnounce(rate));
+                    voice.speakText(copy.speechRateAnnounce(rate), { force: true });
                   }}
                   onNewConversation={resetConversation}
                   onHelp={() => processUserInput('help')}
                   onSubmitPrompt={processUserInput}
                   onOpenCamera={() => setActivePanel((prev) => (prev === 'camera' ? null : 'camera'))}
-                  onOpenDemo={() => setActivePanel((prev) => (prev === 'demo' ? null : 'demo'))}
                   latestAssistantMessage={latestAssistantMessage}
                   canRepeat={Boolean(lastSpoken)}
                   hasMessages={messages.length > 0}
@@ -743,25 +824,66 @@ export default function App() {
             </div>
           </section>
 
-          {/* ---- Dynamic Task Workspace & History ---- */}
+          {/* ---- 3-Feature Workspace & Conversation ---- */}
           <div className="workspace-section">
             <div className="workspace-inner">
               <main>
+                <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+                  {srAnnouncement}
+                </div>
 
-                {/* Dynamic Active Task Workspace */}
-                {activePanel && (
-                  <section className="active-task-stage" aria-label={activePanel === 'demo' ? copy.demo : activeMode.title}>
-                    <div className="task-stage-bar">
-                      <span className="task-stage-kicker">
-                        {activePanel === 'demo' ? copy.demo : activeMode.title}
-                      </span>
+                {!activePanel ? (
+                  <section aria-labelledby="home-features-heading">
+                    <h2
+                      id="home-features-heading"
+                      ref={homeHeadingRef}
+                      tabIndex={-1}
+                      className="workspace-heading"
+                    >
+                      {copy.homeHeading}
+                    </h2>
+                    <div className="core-features-stack" role="list">
+                      {FEATURE_MODES.map((mode) => {
+                        const localized = getModeMeta(mode.id, language);
+                        return (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            role="listitem"
+                            className="core-feature-btn"
+                            aria-label={`${localized.title}. ${localized.shortHint}`}
+                            onClick={() => handleModeSelect(mode.id)}
+                          >
+                            <FeatureIcon name={mode.icon} size={28} />
+                            <span className="core-feature-tab-text">
+                              <strong>{localized.title}</strong>
+                              <small>{localized.shortHint}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ) : (
+                  <section className="active-task-stage" aria-labelledby="active-feature-heading">
+                    <div className="feature-nav-bar">
                       <button
                         type="button"
-                        className="btn-inline-speak"
-                        onClick={() => setActivePanel(null)}
+                        className="btn-secondary btn-back-home"
+                        aria-label={copy.backToHome}
+                        onClick={navigateHome}
                       >
-                        {copy.cancel}
+                        ← {copy.backToHome}
                       </button>
+                      <h2
+                        id="active-feature-heading"
+                        ref={featureHeadingRef}
+                        tabIndex={-1}
+                        className="workspace-heading"
+                        style={{ margin: 0 }}
+                      >
+                        {activeMode.title}
+                      </h2>
                     </div>
 
                     {activePanel === 'camera' && (
@@ -775,134 +897,34 @@ export default function App() {
                         activeImage={lastUploadedImage}
                       />
                     )}
-                    {activePanel === 'forms' && (
-                      <VoiceFormPanel ref={voiceFormRef} language={language} onSpeak={voice.speakText} />
-                    )}
+
                     {activePanel === 'safety' && (
                       <SafetyPanel
                         ref={safetyPanelRef}
                         language={language}
                         initialMessage={pendingSafetyMsg}
                         onSpeak={voice.speakText}
+                        onAnalysisComplete={(data, msg) =>
+                          setLastSafetyContext({
+                            message: msg,
+                            risk_level: data.risk_level,
+                            indicators: data.indicators,
+                          })
+                        }
                       />
-                    )}
-                    {activePanel === 'memory' && (
-                      <MemoryPanel memory={memory} language={language} onSpeak={voice.speakText} />
-                    )}
-                    {activePanel === 'sound' && (
-                      <SoundAwarenessPanel language={language} onSpeak={voice.speakText} />
-                    )}
-                    {activePanel === 'demo' && (
-                      <DemoPanel language={language} banner={copy.demoBanner} onSpeak={voice.speakText} />
                     )}
                   </section>
                 )}
 
-                {/* Conversation History */}
                 <ConversationFeed
                   messages={messages}
-                  onReadAloud={voice.speakText}
+                  onReadAloud={(text) => voice.speakText(text, { force: true })}
                   copy={copy}
                   language={language}
                 />
-
-                {/* Collapsible Task Launcher */}
-                <section className="conversation-drawer" aria-labelledby="capabilities-heading">
-                  <div className="conversation-drawer-bar">
-                    <button
-                      type="button"
-                      className="drawer-toggle-btn"
-                      aria-expanded={workflowsOpen}
-                      aria-controls="guided-workflows-body"
-                      onClick={() => setWorkflowsOpen((prev) => !prev)}
-                    >
-                      <span id="capabilities-heading" className="panel-title">
-                        {copy.quickTasksHeading}
-                      </span>
-                      <span className="meta-tag">{copy.quickTasksHint}</span>
-                      <span className="drawer-chevron" aria-hidden="true">
-                        {workflowsOpen ? copy.hideHistory : copy.showHistory}
-                      </span>
-                    </button>
-                  </div>
-
-                  {workflowsOpen && (
-                    <div id="guided-workflows-body" style={{ padding: '0 1.2rem 1.2rem' }}>
-                      <div className="mode-pills-row" role="group" aria-label={copy.quickTasksHeading}>
-                        {FEATURE_MODES.map((mode) => {
-                          const localized = getModeMeta(mode.id, language);
-                          return (
-                            <button
-                              key={mode.id}
-                              type="button"
-                              className="mode-chip-btn"
-                              aria-pressed={activeModeId === mode.id && activePanel === mode.panel}
-                              onClick={() => handleModeSelect(mode.id)}
-                            >
-                              <span className="mode-chip-head">
-                                <FeatureIcon name={mode.icon} />
-                                <span className="mode-chip-title">{localized.title}</span>
-                              </span>
-                              <span className="mode-chip-hint">{localized.shortHint}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </section>
               </main>
             </div>
           </div>
-
-          {/* ---- Feature Discovery Section ---- */}
-          <section ref={featuresRef} className="features-section" aria-labelledby="features-heading">
-            <p className="section-eyebrow">{sectionLabels.featuresEyebrow}</p>
-            <h2 id="features-heading" className="section-h2">{sectionLabels.featuresH2}</h2>
-            <p className="section-desc">{sectionLabels.featuresDesc}</p>
-            <FeatureGrid
-              language={language}
-              onModeSelect={handleModeSelect}
-            />
-          </section>
-
-          {/* ---- How It Works ---- */}
-          <section ref={howRef} className="how-section" aria-labelledby="how-heading">
-            <div className="how-inner">
-              <p className="section-eyebrow">{sectionLabels.howEyebrow}</p>
-              <h2 id="how-heading" className="section-h2">{sectionLabels.howH2}</h2>
-              <div className="how-steps">
-                {howSteps.map((step, i) => (
-                  <div key={i} className="how-step">
-                    <div className="how-step-num" aria-hidden="true">{i + 1}</div>
-                    <h3 className="how-step-title">{step.title}</h3>
-                    <p className="how-step-desc">{step.desc}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* ---- Capability Indicators ---- */}
-          <section className="capability-section" aria-labelledby="capability-heading">
-            <p className="section-eyebrow">{sectionLabels.capabilityEyebrow}</p>
-            <h2 id="capability-heading" className="section-h2">{sectionLabels.capabilityH2}</h2>
-            <div className="capability-cards">
-              {capabilities.map((cap, i) => (
-                <div key={i} className="capability-card">
-                  <span className={`capability-badge ${cap.type}`}>
-                    {cap.type === 'local'
-                      ? sectionLabels.localBadge
-                      : cap.type === 'ai'
-                        ? sectionLabels.aiBadge
-                        : sectionLabels.expBadge}
-                  </span>
-                  <h3 className="capability-card-title">{cap.title}</h3>
-                  <p className="capability-card-desc">{cap.desc}</p>
-                </div>
-              ))}
-            </div>
-          </section>
 
           {/* ---- Footer ---- */}
           <footer className="site-footer" role="contentinfo">

@@ -74,6 +74,9 @@ class VisionUploadResponse(BaseModel):
     safety_alerts: List[str]
     extracted_text: str = ""
     extracted_fields: Dict[str, Any] = Field(default_factory=dict)
+    paragraphs: List[str] = Field(default_factory=list)
+    ocr_confidence: Optional[float] = None
+    document_quality: str = "unknown"
     ocr_available: bool = False
     ai_available: bool = False
     response_source: str = "unavailable"
@@ -110,3 +113,9 @@ class CapabilityItem(BaseModel):
 class CapabilitiesResponse(BaseModel):
     languages: List[Dict[str, str]]
     modes: List[CapabilityItem]
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=3500, description="Spoken text to synthesize.")
+    language: LanguageCode = Field(default=LanguageCode.EN)
+    pace: float = Field(default=1.0, ge=0.5, le=2.0)

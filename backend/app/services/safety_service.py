@@ -135,11 +135,11 @@ def _detect_indicators(message: str, language: LanguageCode) -> Tuple[str, List[
         indicators.append(str(t["impersonation"]))
 
     if len(indicators) >= 2:
-        risk_level = "high"
+        risk_level = "HIGH RISK"
     elif len(indicators) == 1:
-        risk_level = "caution"
+        risk_level = "SUSPICIOUS"
     else:
-        risk_level = "no_obvious_flags"
+        risk_level = "NO OBVIOUS INDICATORS"
 
     return risk_level, indicators, list(t["recommendations"])  # type: ignore[arg-type]
 

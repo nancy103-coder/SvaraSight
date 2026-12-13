@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LANGUAGES } from '../data/modes';
+import { synthesizeSpeech } from '../services/api';
 
 const HANDS_FREE_STORAGE_KEY = 'svarasight_hands_free_opt_in';
 const SPEECH_RATE_STORAGE_KEY = 'svarasight_speech_rate';
 const MAX_TRANSIENT_RETRIES = 3;
 
-function splitForSpeech(text, maxChunkLength = 220) {
-  const cleaned = (text || '').replace(/\s+/g, ' ').trim();
+function sanitizeForSpeech(text) {
+  return (text || '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/^(?:overall scene|immediate surroundings|people and movement|important details|safety and obstacles|follow-up)\s*:\s*/gim, '')
+    .trim();
+}
+
+function splitForSpeech(text, maxChunkLength = 260) {
+  const cleaned = sanitizeForSpeech(text).replace(/\s+/g, ' ').trim();
   if (!cleaned) return [];
   if (cleaned.length <= maxChunkLength) return [cleaned];
 
@@ -28,16 +39,39 @@ function splitForSpeech(text, maxChunkLength = 220) {
   return chunks;
 }
 
+function scoreVoice(voice, lowerLocale, langPrefix) {
+  const vLang = (voice.lang || '').toLowerCase();
+  const name = (voice.name || '').toLowerCase();
+  let score = 0;
+
+  if (vLang === lowerLocale) score += 100;
+  else if (vLang.startsWith(`${langPrefix}-`)) score += 70;
+  else if (vLang === langPrefix) score += 50;
+  else return -1;
+
+  if (/\b(natural|neural|online)\b/.test(name)) score += 40;
+  if (/\b(google|microsoft)\b/.test(name)) score += 20;
+  if (/\b(espeak|festival)\b/.test(name)) score -= 30;
+  if (voice.localService === false) score += 5;
+
+  return score;
+}
+
 function selectVoiceForLocale(voices, locale) {
   if (!voices || voices.length === 0) return null;
   const lowerLocale = locale.toLowerCase();
   const langPrefix = lowerLocale.split('-')[0];
-  return (
-    voices.find((v) => v.lang?.toLowerCase() === lowerLocale) ||
-    voices.find((v) => v.lang?.toLowerCase().startsWith(`${langPrefix}-`)) ||
-    voices.find((v) => v.lang?.toLowerCase() === langPrefix) ||
-    null
-  );
+
+  let bestVoice = null;
+  let bestScore = -1;
+  for (const voice of voices) {
+    const score = scoreVoice(voice, lowerLocale, langPrefix);
+    if (score > bestScore) {
+      bestScore = score;
+      bestVoice = voice;
+    }
+  }
+  return bestVoice;
 }
 
 function getVoiceMessages(language) {
@@ -45,6 +79,8 @@ function getVoiceMessages(language) {
     return {
       micDenied:
         'माइक्रोफ़ोन अनुमति अस्वीकार की गई। ब्राउज़र सेटिंग में अनुमति दें या नीचे टाइप करें।',
+      httpsRequired:
+        'मोबाइल पर माइक्रोफ़ोन के लिए HTTPS आवश्यक है। कृपया साइट को https:// से खोलें।',
       asrUnsupported:
         'इस ब्राउज़र में वाक् पहचान समर्थित नहीं है। कृपया नीचे टाइप करें।',
       localeUnsupported:
@@ -59,6 +95,8 @@ function getVoiceMessages(language) {
   return {
     micDenied:
       'Microphone permission was denied. Allow the microphone for this site in browser settings, or type below.',
+    httpsRequired:
+      'Microphone access on mobile requires HTTPS. Please open this site over https:// or localhost.',
     asrUnsupported:
       'Speech recognition is not supported in this browser. Type your request instead.',
     localeUnsupported:
@@ -79,11 +117,16 @@ export function useVoiceEngine({ language, onTranscript }) {
   const [micPermission, setMicPermission] = useState('unknown');
   const [speechRate, setSpeechRate] = useState(() => {
     const saved = Number(localStorage.getItem(SPEECH_RATE_STORAGE_KEY));
-    return Number.isFinite(saved) && saved >= 0.65 && saved <= 1.4 ? saved : 0.98;
+    return Number.isFinite(saved) && saved >= 0.65 && saved <= 1.35 ? saved : 0.98;
   });
-  // Language support warnings
+  // Language support warnings & TTS provider state
   const [asrLocaleSupported, setAsrLocaleSupported] = useState(true);
   const [ttsVoiceAvailable, setTtsVoiceAvailable] = useState(true);
+  const [ttsStatus, setTtsStatus] = useState('idle'); // 'idle' | 'sarvam' | 'fallback'
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+
+  const SILENT_WAV_DATA_URI =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
   const recognitionRef = useRef(null);
   const handsFreeRef = useRef(false);
@@ -93,7 +136,14 @@ export function useVoiceEngine({ language, onTranscript }) {
   const userPausedRef = useRef(false);
   const speechTokenRef = useRef(0);
   const retryCountRef = useRef(0);
+  const consecutiveEmptyEndsRef = useRef(0);
+  const lastTranscriptRef = useRef({ text: '', at: 0 });
+  const lastSpokenRef = useRef({ text: '', at: 0 });
   const voicesRef = useRef([]);
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
+  const ttsAbortRef = useRef(null);
+  const audioUnlockedRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
   const startRecognitionRef = useRef(() => false);
   onTranscriptRef.current = onTranscript;
@@ -151,7 +201,48 @@ export function useVoiceEngine({ language, onTranscript }) {
     }
   }, []);
 
+  const getSharedAudio = useCallback(() => {
+    if (typeof Audio === 'undefined') return null;
+    if (!audioRef.current) {
+      const el = new Audio();
+      el.setAttribute('playsinline', '');
+      el.preload = 'auto';
+      audioRef.current = el;
+    }
+    return audioRef.current;
+  }, []);
+
+  const unlockAudio = useCallback(() => {
+    if (audioUnlockedRef.current) return;
+    const el = getSharedAudio();
+    if (!el) return;
+    audioUnlockedRef.current = true;
+    setAudioUnlocked(true);
+    try {
+      el.src = SILENT_WAV_DATA_URI;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            el.pause();
+            el.currentTime = 0;
+          })
+          .catch(() => {
+            // Browser may still require another tap if blocked
+          });
+      }
+    } catch {
+      // Ignore unlock errors
+    }
+  }, [getSharedAudio]);
+
   const ensureMicrophone = useCallback(async () => {
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setMicPermission('unsupported');
+      setVoiceError(voiceMsgsRef.current.httpsRequired);
+      setVoiceState('error');
+      return false;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
       setMicPermission(speechSupported ? 'unknown' : 'unsupported');
       return speechSupported;
@@ -214,6 +305,16 @@ export function useVoiceEngine({ language, onTranscript }) {
       const lastResult = event.results[event.results.length - 1];
       if (lastResult?.isFinal && combined.trim()) {
         const finalText = combined.trim();
+        const now = Date.now();
+        if (
+          lastTranscriptRef.current.text === finalText.toLowerCase() &&
+          now - lastTranscriptRef.current.at < 1800
+        ) {
+          setInterimTranscript('');
+          return;
+        }
+        lastTranscriptRef.current = { text: finalText.toLowerCase(), at: now };
+        consecutiveEmptyEndsRef.current = 0;
         setInterimTranscript('');
         manualStopRef.current = true;
         try {
@@ -263,6 +364,12 @@ export function useVoiceEngine({ language, onTranscript }) {
         !isSpeakingRef.current &&
         !isProcessingRef.current
       ) {
+        consecutiveEmptyEndsRef.current += 1;
+        if (consecutiveEmptyEndsRef.current > 6) {
+          userPausedRef.current = true;
+          setVoiceState('paused');
+          return;
+        }
         window.setTimeout(() => {
           if (
             handsFreeRef.current &&
@@ -329,39 +436,58 @@ export function useVoiceEngine({ language, onTranscript }) {
     setVoiceState(handsFreeRef.current ? 'paused' : 'idle');
   }, [stopRecognition]);
 
-  const speakText = useCallback(
-    (text) => {
-      if (!text) return;
-      if (!ttsSupported) return;
+  const stopAudioPlayback = useCallback(() => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.onended = null;
+      audioRef.current.onerror = null;
+      audioRef.current.pause();
+      audioRef.current.removeAttribute('src');
+      audioRef.current.load();
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+    if (ttsSupported) {
+      window.speechSynthesis.cancel();
+    }
+  }, [ttsSupported]);
+
+  const speakSequence = useCallback(
+    (items, { startIndex = 0, force = false, onItemStart, onComplete } = {}) => {
+      const cleanedItems = (Array.isArray(items) ? items : [items])
+        .map((item) => sanitizeForSpeech(item))
+        .filter(Boolean);
+      if (cleanedItems.length === 0) return;
+
+      const safeStart = Math.max(0, Math.min(startIndex, cleanedItems.length - 1));
+      const firstNormalized = cleanedItems[safeStart].replace(/\s+/g, ' ').trim();
+      const now = Date.now();
+      if (
+        !force &&
+        cleanedItems.length === 1 &&
+        lastSpokenRef.current.text === firstNormalized &&
+        now - lastSpokenRef.current.at < 2500
+      ) {
+        return;
+      }
+      lastSpokenRef.current = { text: firstNormalized, at: now };
 
       stopRecognition();
       const token = speechTokenRef.current + 1;
       speechTokenRef.current = token;
-      window.speechSynthesis.cancel();
+      stopAudioPlayback();
 
-      const chunks = splitForSpeech(text);
-      if (chunks.length === 0) return;
-
-      const voices = window.speechSynthesis.getVoices() || voicesRef.current;
-      voicesRef.current = voices;
-      const matchedVoice = selectVoiceForLocale(voices, activeLocale);
-
-      // Do not silently use an English voice when the user selected Hindi and no
-      // matching TTS voice is installed in the browser/OS.
-      if (voices.length > 0 && !matchedVoice && language !== 'en') {
-        setTtsVoiceAvailable(false);
-        isSpeakingRef.current = false;
-        if (handsFreeRef.current && !isProcessingRef.current && !userPausedRef.current) {
-          window.setTimeout(() => startRecognitionRef.current(), 220);
-        } else if (!isProcessingRef.current) {
-          setVoiceState(handsFreeRef.current ? 'paused' : 'idle');
-        }
-        return;
-      }
-
-      const finishAllSpeech = () => {
+      const finishAllSpeech = (completed = true) => {
         if (speechTokenRef.current !== token) return;
         isSpeakingRef.current = false;
+        if (completed) {
+          onComplete?.();
+        }
         if (handsFreeRef.current && !isProcessingRef.current && !userPausedRef.current) {
           window.setTimeout(() => {
             if (speechTokenRef.current !== token) return;
@@ -374,72 +500,165 @@ export function useVoiceEngine({ language, onTranscript }) {
         }
       };
 
-      const speakChunkAt = (index) => {
+      const speakWithBrowserFallback = (textToSpeak, onDone) => {
         if (speechTokenRef.current !== token) return;
-        if (index >= chunks.length) {
-          finishAllSpeech();
+        setTtsStatus('fallback');
+        if (!ttsSupported) {
+          onDone();
+          return;
+        }
+        const chunks = splitForSpeech(textToSpeak);
+        if (chunks.length === 0) {
+          onDone();
+          return;
+        }
+        const voices = window.speechSynthesis.getVoices() || voicesRef.current;
+        voicesRef.current = voices;
+        const matchedVoice = selectVoiceForLocale(voices, activeLocale);
+
+        if (voices.length > 0 && !matchedVoice && language !== 'en') {
+          setTtsVoiceAvailable(false);
+          onDone();
           return;
         }
 
-        const utterance = new SpeechSynthesisUtterance(chunks[index]);
-        utterance.lang = activeLocale;
-        utterance.rate = speechRate;
-        if (matchedVoice) {
-          utterance.voice = matchedVoice;
-        }
-
-        utterance.onstart = () => {
+        const speakChunkAt = (chunkIdx) => {
           if (speechTokenRef.current !== token) return;
-          isSpeakingRef.current = true;
-          setVoiceState('speaking');
+          if (chunkIdx >= chunks.length) {
+            onDone();
+            return;
+          }
+          const utterance = new SpeechSynthesisUtterance(chunks[chunkIdx]);
+          utterance.lang = activeLocale;
+          utterance.rate = speechRate;
+          if (matchedVoice) {
+            utterance.voice = matchedVoice;
+          }
+          utterance.onstart = () => {
+            if (speechTokenRef.current !== token) return;
+            isSpeakingRef.current = true;
+            setVoiceState('speaking');
+          };
+          utterance.onend = () => {
+            if (speechTokenRef.current !== token) return;
+            speakChunkAt(chunkIdx + 1);
+          };
+          utterance.onerror = (evt) => {
+            if (import.meta.env.DEV) {
+              console.warn('Browser TTS playback error:', evt?.error || evt);
+            }
+            if (speechTokenRef.current !== token) return;
+            onDone();
+          };
+          window.speechSynthesis.speak(utterance);
         };
 
-        utterance.onend = () => {
+        window.setTimeout(() => {
           if (speechTokenRef.current !== token) return;
-          speakChunkAt(index + 1);
-        };
-
-        utterance.onerror = () => {
-          if (speechTokenRef.current !== token) return;
-          finishAllSpeech();
-        };
-
-        window.speechSynthesis.speak(utterance);
+          speakChunkAt(0);
+        }, 45);
       };
 
-      // Chrome sometimes drops an utterance spoken immediately after cancel().
-      window.setTimeout(() => {
+      const playItemAt = (index) => {
         if (speechTokenRef.current !== token) return;
-        speakChunkAt(0);
-      }, 45);
+        if (index >= cleanedItems.length) {
+          finishAllSpeech(true);
+          return;
+        }
+
+        const textToSpeak = cleanedItems[index];
+        onItemStart?.(index);
+
+        const controller = new AbortController();
+        ttsAbortRef.current = controller;
+        isSpeakingRef.current = true;
+        setVoiceState('speaking');
+
+        synthesizeSpeech({
+          text: textToSpeak,
+          language,
+          pace: speechRate,
+          signal: controller.signal,
+        })
+          .then((blob) => {
+            if (speechTokenRef.current !== token || controller.signal.aborted) return;
+            setTtsStatus('sarvam');
+            const url = URL.createObjectURL(blob);
+            audioUrlRef.current = url;
+            const audio = getSharedAudio() || new Audio();
+            audioRef.current = audio;
+            audio.src = url;
+
+            audio.onended = () => {
+              if (audioUrlRef.current === url) {
+                URL.revokeObjectURL(url);
+                audioUrlRef.current = null;
+              }
+              playItemAt(index + 1);
+            };
+
+            audio.onerror = (evt) => {
+              if (import.meta.env.DEV) {
+                console.warn('Sarvam audio element error, falling back to browser TTS:', evt);
+              }
+              if (audioUrlRef.current === url) {
+                URL.revokeObjectURL(url);
+                audioUrlRef.current = null;
+              }
+              speakWithBrowserFallback(textToSpeak, () => playItemAt(index + 1));
+            };
+
+            audio.play().catch((playErr) => {
+              if (import.meta.env.DEV) {
+                console.warn('Audio play() blocked/failed, falling back to browser TTS:', playErr);
+              }
+              speakWithBrowserFallback(textToSpeak, () => playItemAt(index + 1));
+            });
+          })
+          .catch((err) => {
+            if (err?.name === 'AbortError' || speechTokenRef.current !== token) {
+              return;
+            }
+            if (import.meta.env.DEV) {
+              console.warn('Sarvam TTS API error, falling back to browser TTS:', err?.status, err?.message);
+            }
+            speakWithBrowserFallback(textToSpeak, () => playItemAt(index + 1));
+          });
+      };
+
+      playItemAt(safeStart);
     },
-    [activeLocale, language, speechRate, stopRecognition, ttsSupported]
+    [activeLocale, language, speechRate, stopAudioPlayback, stopRecognition, ttsSupported]
+  );
+
+  const speakText = useCallback(
+    (text, { force = false } = {}) => {
+      if (!text) return;
+      speakSequence([text], { force });
+    },
+    [speakSequence]
   );
 
   const stopSpeaking = useCallback(() => {
     speechTokenRef.current += 1;
-    if (ttsSupported) {
-      window.speechSynthesis.cancel();
-    }
+    stopAudioPlayback();
     isSpeakingRef.current = false;
     if (handsFreeRef.current && !isProcessingRef.current && !userPausedRef.current) {
       window.setTimeout(() => startRecognitionRef.current(), 180);
     } else {
       setVoiceState(handsFreeRef.current && !userPausedRef.current ? 'paused' : 'idle');
     }
-  }, [ttsSupported]);
+  }, [stopAudioPlayback]);
 
   const interrupt = useCallback(async () => {
     speechTokenRef.current += 1;
-    if (ttsSupported) {
-      window.speechSynthesis.cancel();
-    }
+    stopAudioPlayback();
     isSpeakingRef.current = false;
     userPausedRef.current = false;
     const allowed = await ensureMicrophone();
     if (!allowed) return;
     window.setTimeout(() => startRecognitionRef.current(), 80);
-  }, [ensureMicrophone, ttsSupported]);
+  }, [ensureMicrophone, stopAudioPlayback]);
 
   const setProcessing = useCallback((busy) => {
     isProcessingRef.current = busy;
@@ -456,6 +675,7 @@ export function useVoiceEngine({ language, onTranscript }) {
   }, [stopRecognition]);
 
   const beginListening = useCallback(async () => {
+    unlockAudio();
     if (!speechSupported) {
       setVoiceError(voiceMsgsRef.current.asrUnsupported);
       setVoiceState('error');
@@ -464,10 +684,11 @@ export function useVoiceEngine({ language, onTranscript }) {
     const allowed = await ensureMicrophone();
     if (!allowed) return false;
     return startRecognition();
-  }, [ensureMicrophone, speechSupported, startRecognition]);
+  }, [ensureMicrophone, speechSupported, startRecognition, unlockAudio]);
 
   const toggleHandsFree = useCallback(
     async (welcomeMessage) => {
+      unlockAudio();
       if (handsFreeRef.current) {
         setHandsFree(false);
         handsFreeRef.current = false;
@@ -556,9 +777,9 @@ export function useVoiceEngine({ language, onTranscript }) {
     return () => {
       stopRecognition();
       speechTokenRef.current += 1;
-      if (ttsSupported) window.speechSynthesis.cancel();
+      stopAudioPlayback();
     };
-  }, [stopRecognition, ttsSupported]);
+  }, [stopAudioPlayback, stopRecognition]);
 
   return {
     voiceState,
@@ -571,10 +792,14 @@ export function useVoiceEngine({ language, onTranscript }) {
     ttsSupported,
     asrLocaleSupported,
     ttsVoiceAvailable,
+    ttsStatus,
+    audioUnlocked,
+    unlockAudio,
     toggleHandsFree,
     beginListening,
     stopListening,
     speakText,
+    speakSequence,
     stopSpeaking,
     interrupt,
     setProcessing,

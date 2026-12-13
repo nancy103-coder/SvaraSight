@@ -34,8 +34,8 @@ const INTENT_RULES = [
   {
     intent: 'repeat_last',
     patterns: [
-      /\b(repeat that|say again|repeat last|read that again|pardon|repeat)\b/i,
-      /(दोहराओ|फिर से बोलो|दोबारा बताओ)/,
+      /\b(repeat that|say again|say that again|repeat last|read that again|pardon|repeat|i didn't hear that|didn't hear that)\b/i,
+      /(दोहराओ|फिर से बोलो|दोबारा बताओ|फिर से पढ़ो|सुनाई नहीं दिया)/,
     ],
   },
   {
@@ -56,6 +56,12 @@ const INTENT_RULES = [
     intent: 'change_language',
     match: (text) => {
       const lower = text.toLowerCase();
+      if (/\b(speak in english|speak english|english please)\b/i.test(lower)) {
+        return { language: 'en' };
+      }
+      if (/\b(speak in hindi|speak hindi|hindi please)\b/i.test(lower) || /(हिंदी में बोलो|हिन्दी में बोलो)/.test(text)) {
+        return { language: 'hi' };
+      }
       if (/(english|अंग्रेज़ी)/i.test(lower) && /(change|switch|language|speak|भाषा|करो)/i.test(lower)) {
         return { language: 'en' };
       }
@@ -82,117 +88,131 @@ const INTENT_RULES = [
   {
     intent: 'cancel',
     patterns: [
-      /^(cancel|go back|exit|nevermind|never mind|close|back to assistant)$/i,
-      /(रद्द करो|वापस जाओ)/,
+      /^(cancel|go back|back|home|go home|exit|nevermind|never mind|close|back to assistant)$/i,
+      /(रद्द करो|वापस जाओ|होम पर जाओ)/,
     ],
   },
   {
-    intent: 'sound_awareness_start',
+    intent: 'doc_pause',
     patterns: [
-      /\b(start sound awareness|sound awareness|listen for sounds)\b/i,
-      /(साउंड अवेयरनेस|आवाज़ सुनो)/,
+      /^(pause reading|pause)$/i,
+      /(पढ़ना रोको)/,
     ],
   },
   {
-    intent: 'sound_awareness_stop',
+    intent: 'doc_resume',
     patterns: [
-      /\b(stop sound awareness|stop listening for sounds)\b/i,
+      /\b(continue reading|resume reading|resume|keep reading)\b/i,
+      /(जारी रखो|आगे पढ़ो)/,
     ],
   },
   {
-    intent: 'memory_save',
-    match: (text) => {
-      const patterns = [
-        /(?:remember(?: that)?|save(?: that)?)\s+(?:i\s+(?:kept|put|left)\s+)?(.+)/i,
-        /^i\s+(?:kept|put|left)\s+(.+)/i,
-        /^याद रखो\s+(.+)/,
-        /^मैंने\s+(.+?)\s+रखा/,
-      ];
-      for (const re of patterns) {
-        const m = text.match(re);
-        if (m && m[1]) {
-          return { note: m[1].trim() };
-        }
-      }
-      return null;
-    },
+    intent: 'doc_stop',
+    patterns: [
+      /\b(stop reading)\b/i,
+      /(पढ़ना बंद करो)/,
+    ],
   },
   {
-    intent: 'memory_find',
-    match: (text) => {
-      const patterns = [
-        /(?:where did i (?:keep|put|leave)|find(?: where i (?:kept|put))?|what did i say about)\s+(.+?)\??$/i,
-        /(?:मेरा|मेरी|मेरे)\s+(.+?)\s+कहाँ/,
-      ];
-      for (const re of patterns) {
-        const m = text.match(re);
-        if (m && m[1]) {
-          return { query: m[1].replace(/\b(my|the|is|are)\b/gi, '').trim() };
-        }
-      }
-      return null;
-    },
+    intent: 'doc_next',
+    patterns: [
+      /\b(next paragraph|skip paragraph)\b/i,
+      /(अगला पैराग्राफ)/,
+    ],
+  },
+  {
+    intent: 'doc_prev',
+    patterns: [
+      /\b(previous paragraph|go back a little|back a little)\b/i,
+      /(पिछला पैराग्राफ|थोड़ा पीछे जाओ)/,
+    ],
+  },
+  {
+    intent: 'doc_heading',
+    patterns: [
+      /\b(read the heading|what is the heading|read heading)\b/i,
+      /(शीर्षक पढ़ो)/,
+    ],
+  },
+  {
+    intent: 'doc_find_date',
+    patterns: [
+      /\b(find the date|what is the date|what is the deadline|find deadline|deadline)\b/i,
+      /(तारीख बताओ|अंतिम तारीख)/,
+    ],
+  },
+  {
+    intent: 'doc_find_amount',
+    patterns: [
+      /\b(find the amount|what is the amount|total amount|how much is it)\b/i,
+      /(राशि बताओ|कुल राशि)/,
+    ],
+  },
+  {
+    intent: 'doc_summarize',
+    patterns: [
+      /\b(summarize this document|summarize|can you tell me the important parts|important parts|explain that simply|explain simply)\b/i,
+      /(सारांश बताओ|ज़रूरी बातें बताओ|आसान भाषा में समझाओ)/,
+    ],
+  },
+  {
+    intent: 'doc_read_all',
+    patterns: [
+      /\b(read the whole document|read whole document|read all|read everything)\b/i,
+      /(पूरा दस्तावेज़ पढ़ो)/,
+    ],
   },
   {
     intent: 'capture_and_analyze',
-    patterns: [
-      /\b(capture and analy[sz]e|capture photo|capture a photo|take photo|take a photo|take picture|take a picture|take a picture and describe it|click a photo|capture now|snap now|analy[sz]e this image|analy[sz]e image|describe what is in front of me|describe what's in front of me|what is in front of me|what's in front of me|what can you see|tell me what is around me|tell me what's around me|look at this|help me see this|identify what i am looking at)\b/i,
-      /(मेरे सामने क्या है|मेरे आसपास क्या है|देखकर बताओ|फोटो खींचकर बताओ|फ़ोटो खींचकर बताओ|मेरे सामने क्या दिखाई दे रहा है|फ़ोटो लो|फोटो लो|फ़ोटो खींचो|फोटो खींचो|तस्वीर लो|अभी कैप्चर करो|अभी फ़ोटो लो|इस छवि का विश्लेषण करो|फ़ोटो का विश्लेषण करो)/,
-    ],
+    match: (text) => {
+      const patterns = [
+        /\b(capture and analy[sz]e|capture photo|capture a photo|take photo|take a photo|take picture|take a picture|take a picture and describe it|click a photo|capture now|snap now|analy[sz]e this image|analy[sz]e image|describe what is in front of me|describe what's in front of me|what is in front of me|what's in front of me|what can you see|tell me what is around me|tell me what's around me|what is around me|what's around me|describe what's around me|describe what is around me|look at this|help me see this|identify what i am looking at|what is this object|what is this|read this document|read this notice|read this page|read this label|read this bill|read this to me|read this|what is written here|what's written here|is there anything in my way|is there something in my way)\b/i,
+        /(मेरे सामने क्या है|मेरे आसपास क्या है|देखकर बताओ|फोटो खींचकर बताओ|फ़ोटो खींचकर बताओ|मेरे सामने क्या दिखाई दे रहा है|फ़ोटो लो|फोटो लो|फ़ोटो खींचो|फोटो खींचो|तस्वीर लो|अभी कैप्चर करो|अभी फ़ोटो लो|इस छवि का विश्लेषण करो|फ़ोटो का विश्लेषण करो|यह क्या है|यह क्या चीज़ है|दस्तावेज़ पढ़ो|यह पढ़ो|यहाँ क्या लिखा है|क्या रास्ते में कुछ है)/,
+      ];
+      for (const pattern of patterns) {
+        if (pattern.test(text)) {
+          const isDoc = /\b(read this document|read this notice|read this page|read this label|read this bill|read this to me|read this|what is written here|what's written here)\b|(दस्तावेज़ पढ़ो|यह पढ़ो|यहाँ क्या लिखा है)/i.test(text);
+          return {
+            question: text.trim(),
+            mode: isDoc ? 'document_reader' : 'seeing_assistant',
+          };
+        }
+      }
+      if (/^(?:find my .+|where (?:is|are) (?:my|the) .+|can you see my .+|what is next to my .+|which side of .+ is it on|मेरा .+ कहाँ है|मेरी .+ कहाँ है|मेरा .+ ढूंढो)/i.test(text)) {
+        return {
+          question: text.trim(),
+          mode: 'seeing_assistant',
+          allowExistingImage: true,
+        };
+      }
+      return null;
+    },
   },
   {
     intent: 'mode_seeing',
     patterns: [
-      /\b(describe what is in front|describe what's in front|seeing assistant|describe surroundings|understand this image|what is in this (?:picture|photo|image))\b/i,
-      /(आसपास बताओ)/,
+      /\b(seeing assistant|open seeing assistant|open camera|start camera)\b/i,
+      /(कैमरा खोलो|सीइंग असिस्टेंट)/,
     ],
   },
   {
     intent: 'mode_document',
     patterns: [
-      /\b(read this document|read this label|read this bill|document reader|read medicine|scan document)\b/i,
-      /(दस्तावेज़ पढ़ो|बिल पढ़ो|लेबल पढ़ो)/,
-    ],
-  },
-  {
-    intent: 'mode_shopping',
-    patterns: [
-      /\b(identify this product|identify this currency|smart shopping|check currency|read price|read receipt|expiry date)\b/i,
-      /(उत्पाद पहचानो|नोट पहचानो|मुद्रा पहचानो|कीमत बताओ)/,
-    ],
-  },
-  {
-    intent: 'mode_transport',
-    patterns: [
-      /\b(read this bus destination|bus destination|bus number|public transport|read signboard)\b/i,
-      /(बस नंबर|बस कहाँ जा रही)/,
-    ],
-  },
-  {
-    intent: 'mode_forms',
-    patterns: [
-      /\b(help me fill (?:out )?(?:this|a) form|fill out a form|voice forms|start form)\b/i,
-      /(फॉर्म भरो|फॉर्म भरने में मदद)/,
+      /\b(open document reader|document reader|upload document)\b/i,
+      /(डॉक्यूमेंट रीडर|दस्तावेज़ रीडर)/,
     ],
   },
   {
     intent: 'mode_safety',
     match: (text) => {
       const english = text.match(
-        /^(?:please\s+)?(?:check (?:if )?this message(?: is a scam| for a scam)?|check scam|digital safety|is this a scam)[:\s,-]*(.*)$/i
+        /^(?:please\s+)?(?:open\s+)?(?:check (?:if |whether )?this message(?: is a scam| for a scam)?|check scam|scam\s*shield|digital safety|is this a scam)[:\s,-]*(.*)$/i
       );
       if (english) return { message: (english[1] || '').trim() };
-      if (/(स्कैम जांचो|धोखाधड़ी जांचो)/.test(text)) return { message: '' };
-      if (/\b(check this message|is this a scam|scam shield)\b/i.test(text)) return { message: '' };
+      if (/(स्कैम जांचो|धोखाधड़ी जांचो|स्कैम शील्ड)/.test(text)) return { message: '' };
+      if (/\b(check this message|is this a scam|scam\s*shield)\b/i.test(text)) return { message: '' };
       return null;
     },
-  },
-  {
-    intent: 'guided_demo',
-    patterns: [
-      /\b(guided demo|start demo|show demo|hackathon demo|demonstration)\b/i,
-      /(डेमो शुरू|प्रदर्शन)/,
-    ],
   },
 ];
 

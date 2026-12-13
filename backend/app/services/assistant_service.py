@@ -18,7 +18,12 @@ from app.services.ai_provider import (
     generate_ai_text_result,
     generate_ai_vision_result,
 )
-from app.services.ocr_service import extract_structured_fields, extract_text_from_image
+from app.services.ocr_service import (
+    extract_structured_fields,
+    extract_text_from_docx,
+    extract_text_from_image,
+    extract_text_from_pdf,
+)
 
 _IMAGE_CACHE_MAX_ITEMS = 40
 _IMAGE_CACHE_TTL_SECONDS = 1800
@@ -233,21 +238,34 @@ async def process_assistant_query(payload: AssistantRequest, settings: Settings)
     cached_image = _get_cached_image(image_id)
 
     if cached_image is not None:
-        history = (
-            payload.context.get("history")
-            if payload.context and isinstance(payload.context.get("history"), list)
-            else None
-        )
-        ai_result: AIResult = await generate_ai_vision_result(
-            raw_bytes=cached_image["raw_bytes"],
-            content_type=cached_image["content_type"],
-            mode=payload.mode,
-            language=payload.language,
-            question=prompt_clean,
-            ocr_text=cached_image.get("extracted_text", ""),
-            settings=settings,
-            history=history,
-        )
+        cached_ocr = cached_image.get("extracted_text", "")
+        if payload.mode == AssistantMode.DOCUMENT_READER and cached_ocr.strip():
+            # Reuse extracted OCR text instead of re-sending the document image to Gemini Vision.
+            merged_context = dict(payload.context or {})
+            merged_context["extracted_text"] = cached_ocr
+            ai_result = await generate_ai_text_result(
+                prompt=prompt_clean,
+                mode=payload.mode,
+                language=payload.language,
+                settings=settings,
+                context=merged_context,
+            )
+        else:
+            history = (
+                payload.context.get("history")
+                if payload.context and isinstance(payload.context.get("history"), list)
+                else None
+            )
+            ai_result: AIResult = await generate_ai_vision_result(
+                raw_bytes=cached_image["raw_bytes"],
+                content_type=cached_image["content_type"],
+                mode=payload.mode,
+                language=payload.language,
+                question=prompt_clean,
+                ocr_text=cached_ocr,
+                settings=settings,
+                history=history,
+            )
     else:
         ai_result = await generate_ai_text_result(
             prompt=prompt_clean,
@@ -329,28 +347,54 @@ async def process_vision_upload(
     question: str,
     settings: Settings,
 ) -> VisionUploadResponse:
-    """Run real local OCR and optional AI vision; never fabricate image contents."""
-    ocr_result = extract_text_from_image(raw_bytes, language)
+    """Run real local OCR / document extraction and optional AI vision; never fabricate contents."""
+    is_pdf = content_type == "application/pdf" or filename.lower().endswith(".pdf")
+    is_docx = (
+        content_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        or filename.lower().endswith(".docx")
+    )
+    if is_pdf:
+        ocr_result = extract_text_from_pdf(raw_bytes)
+    elif is_docx:
+        ocr_result = extract_text_from_docx(raw_bytes)
+    else:
+        ocr_result = extract_text_from_image(raw_bytes, language)
+
     ocr_available = bool(ocr_result["ocr_available"])
     extracted_text = str(ocr_result.get("extracted_text") or "")
+    paragraphs: List[str] = list(ocr_result.get("paragraphs") or [])
+    ocr_confidence = ocr_result.get("ocr_confidence")
+    document_quality = str(ocr_result.get("document_quality") or "unknown")
     extracted_fields = extract_structured_fields(extracted_text)
 
-    image_id = _cache_uploaded_image(
-        raw_bytes=raw_bytes,
-        content_type=content_type,
-        filename=filename,
-        extracted_text=extracted_text,
+    image_id = (
+        None
+        if (is_pdf or is_docx)
+        else _cache_uploaded_image(
+            raw_bytes=raw_bytes,
+            content_type=content_type,
+            filename=filename,
+            extracted_text=extracted_text,
+        )
     )
 
-    ai_vision_result = await generate_ai_vision_result(
-        raw_bytes=raw_bytes,
-        content_type=content_type,
-        mode=mode,
-        language=language,
-        question=question,
-        ocr_text=extracted_text,
-        settings=settings,
-    )
+    alnum_count = sum(1 for ch in extracted_text if ch.isalnum())
+    is_doc_mode = mode == AssistantMode.DOCUMENT_READER or is_pdf or is_docx
+
+    # In Document Reader mode (or PDF/DOCX), reuse local extraction directly when available
+    # and report poor framing/blurriness honestly without guessing text.
+    if is_doc_mode and (ocr_available or is_pdf or is_docx):
+        ai_vision_result = AIResult(text=None, error_code=None)
+    else:
+        ai_vision_result = await generate_ai_vision_result(
+            raw_bytes=raw_bytes,
+            content_type=content_type,
+            mode=mode,
+            language=language,
+            question=question,
+            ocr_text=extracted_text,
+            settings=settings,
+        )
     ai_vision_text = ai_vision_result.text
 
     safety_alerts = _mode_safety_notes(mode)
@@ -360,7 +404,20 @@ async def process_vision_upload(
     if ai_vision_result.error_code and ai_vision_result.error_code != "missing_key" and ai_vision_result.error_message:
         safety_alerts.append(ai_vision_result.error_message)
 
-    if ai_vision_text:
+    if is_doc_mode and ocr_available and (document_quality == "empty" or (document_quality == "low" and alnum_count < 12)):
+        ai_available = False
+        response_source = "local-ocr" if extracted_text else "unavailable"
+        if language == LanguageCode.HI:
+            spoken_summary = (
+                "मुझे यहाँ कोई स्पष्ट दस्तावेज़ नहीं दिख रहा है। कृपया पेज को अच्छी रोशनी में स्थिर रखें, थोड़ा पीछे हटाएं ताकि किनारे दिखें, और फिर से कोशिश करें।"
+            )
+            disclaimer = "टेक्स्ट स्पष्ट नहीं था; कोई अनुमान नहीं लगाया गया।"
+        else:
+            spoken_summary = (
+                "I cannot read a clear document here. Please hold the page steady in good light, move slightly back so all edges are visible, and try again."
+            )
+            disclaimer = "Text was unclear or missing; nothing was guessed."
+    elif ai_vision_text:
         spoken_summary = ai_vision_text
         response_source = "ai"
         ai_available = True
@@ -369,25 +426,33 @@ async def process_vision_upload(
     elif extracted_text:
         response_source = "local-ocr"
         ai_available = False
-        preview = extracted_text[:600]
-        if language == LanguageCode.HI:
-            spoken_summary = f"{filename} से निकाला गया टेक्स्ट: {preview}"
-            disclaimer = (
-                "यह परिणाम केवल स्थानीय OCR से है (AI विज़न कुंजी कॉन्फ़िगर नहीं है)। "
-                "OCR अक्षर या अंक गलत पढ़ सकता है; बिना AI विज़न के वस्तुओं या नोटों की पहचान नहीं हो सकती।"
-            )
-        elif language == LanguageCode.KN:
-            spoken_summary = f"{filename} ನಿಂದ ತೆಗೆದ ಪಠ್ಯ: {preview}"
-            disclaimer = (
-                "ಈ ಫಲಿತಾಂಶವು ಸ್ಥಳೀಯ OCR ನಿಂದ ಮಾತ್ರ (AI ವಿಷನ್ ಕೀ ಇಲ್ಲ). "
-                "OCR ಅಕ್ಷರಗಳು ಅಥವಾ ಅಂಕಿಗಳನ್ನು ತಪ್ಪಾಗಿ ಓದಬಹುದು; ವಸ್ತುಗಳು ಅಥವಾ ಕರೆನ್ಸಿಯನ್ನು ಗುರುತಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
-            )
+        if is_doc_mode:
+            if language == LanguageCode.HI:
+                spoken_summary = f"दस्तावेज़ मिल गया। पढ़ रहा हूँ: {extracted_text}"
+                disclaimer = "स्थानीय Tesseract OCR से पढ़ा गया। स्पष्ट न होने पर कृपया फिर से कैप्चर करें।"
+            else:
+                spoken_summary = f"Document ready. {extracted_text}"
+                disclaimer = "Read using local Tesseract OCR. Re-capture if any word sounds unclear."
         else:
-            spoken_summary = f"Extracted text from {filename}: {preview}"
-            disclaimer = (
-                "Result generated from local OCR only (no AI vision key configured). "
-                "OCR can misread digits or blurry text, and non-text objects or currency notes cannot be identified without AI vision."
-            )
+            preview = extracted_text[:600]
+            if language == LanguageCode.HI:
+                spoken_summary = f"{filename} से निकाला गया टेक्स्ट: {preview}"
+                disclaimer = (
+                    "यह परिणाम केवल स्थानीय OCR से है (AI विज़न कुंजी कॉन्फ़िगर नहीं है)। "
+                    "OCR अक्षर या अंक गलत पढ़ सकता है; बिना AI विज़न के वस्तुओं या नोटों की पहचान नहीं हो सकती।"
+                )
+            elif language == LanguageCode.KN:
+                spoken_summary = f"{filename} ನಿಂದ ತೆಗೆದ ಪಠ್ಯ: {preview}"
+                disclaimer = (
+                    "ಈ ಫಲಿತಾಂಶವು ಸ್ಥಳೀಯ OCR ನಿಂದ ಮಾತ್ರ (AI ವಿಷನ್ ಕೀ ಇಲ್ಲ). "
+                    "OCR ಅಕ್ಷರಗಳು ಅಥವಾ ಅಂಕಿಗಳನ್ನು ತಪ್ಪಾಗಿ ಓದಬಹುದು; ವಸ್ತುಗಳು ಅಥವಾ ಕರೆನ್ಸಿಯನ್ನು ಗುರುತಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ."
+                )
+            else:
+                spoken_summary = f"Extracted text from {filename}: {preview}"
+                disclaimer = (
+                    "Result generated from local OCR only (no AI vision key configured). "
+                    "OCR can misread digits or blurry text, and non-text objects or currency notes cannot be identified without AI vision."
+                )
 
         if extracted_fields.get("dates"):
             detected_elements.append(f"Dates found: {', '.join(extracted_fields['dates'])}")
@@ -479,6 +544,9 @@ async def process_vision_upload(
         safety_alerts=safety_alerts,
         extracted_text=extracted_text,
         extracted_fields=extracted_fields,
+        paragraphs=paragraphs,
+        ocr_confidence=ocr_confidence,
+        document_quality=document_quality,
         ocr_available=ocr_available,
         ai_available=ai_available,
         response_source=response_source,

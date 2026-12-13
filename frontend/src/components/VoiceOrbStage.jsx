@@ -10,6 +10,7 @@ export function VoiceOrbStage({
   speechSupported,
   asrLocaleSupported,
   ttsVoiceAvailable,
+  ttsStatus,
   language,
   promptText,
   onPromptChange,
@@ -17,6 +18,9 @@ export function VoiceOrbStage({
   onSingleListen,
   onStopListening,
   onStopSpeaking,
+  docStatus,
+  onPauseReading,
+  onResumeReading,
   onRepeatLast,
   onSlower,
   onFaster,
@@ -24,7 +28,6 @@ export function VoiceOrbStage({
   onHelp,
   onSubmitPrompt,
   onOpenCamera,
-  onOpenDemo,
   latestAssistantMessage,
   canRepeat,
   hasMessages,
@@ -134,6 +137,17 @@ export function VoiceOrbStage({
         </div>
       )}
 
+      {ttsStatus === 'fallback' && (
+        <div className="voice-lang-warning" role="note" aria-live="polite">
+          <span className="voice-lang-warning-icon" aria-hidden="true">⚠</span>
+          <span>
+            {language === 'hi'
+              ? 'प्राकृतिक Sarvam आवाज़ उपलब्ध नहीं है — ब्राउज़र की डिफ़ॉल्ट आवाज़ उपयोग हो रही है।'
+              : 'Natural Sarvam voice is unavailable — using browser fallback voice.'}
+          </span>
+        </div>
+      )}
+
       {ttsVoiceAvailable === false && (
         <div className="voice-lang-warning" role="note" aria-live="polite">
           <span className="voice-lang-warning-icon" aria-hidden="true">⚠</span>
@@ -190,13 +204,33 @@ export function VoiceOrbStage({
       <div className="quick-actions-row" role="group" aria-label="Voice and session controls">
         <button
           type="button"
-          className="btn-secondary"
+          className="btn-secondary btn-stop-prominent"
           onClick={onStopSpeaking}
           disabled={!isSpeaking}
         >
           <SpeakerIcon />
           <span>{copy.stopAudio}</span>
         </button>
+
+        {docStatus === 'reading' && (
+          <button
+            type="button"
+            className="btn-primary btn-stop-prominent"
+            onClick={onPauseReading}
+          >
+            <span>{copy.pauseReading}</span>
+          </button>
+        )}
+
+        {docStatus === 'paused' && (
+          <button
+            type="button"
+            className="btn-primary btn-stop-prominent"
+            onClick={onResumeReading}
+          >
+            <span>{copy.resumeReading}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -232,14 +266,6 @@ export function VoiceOrbStage({
         >
           <CameraIcon />
           <span>{copy.camera}</span>
-        </button>
-
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={onOpenDemo}
-        >
-          <span>{copy.demo}</span>
         </button>
 
         <button

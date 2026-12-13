@@ -32,6 +32,108 @@ class AIResult:
     provider: Optional[str] = None
 
 
+@dataclass
+class TTSResult:
+    """Structured outcome from Sarvam TTS without ever exposing secrets."""
+
+    audio_bytes: Optional[bytes] = None
+    content_type: str = "audio/mpeg"
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
+    status_code: int = 200
+
+
+_SARVAM_TTS_CONFIG = {
+    LanguageCode.EN: {"language_code": "en-IN", "speaker": "aparna_en_companion"},
+    LanguageCode.HI: {"language_code": "hi-IN", "speaker": "ritu_hi_conversation"},
+}
+
+
+async def synthesize_sarvam_tts(
+    *,
+    text: str,
+    language: LanguageCode,
+    pace: float = 1.0,
+    settings: Settings,
+) -> TTSResult:
+    """Synthesize natural speech via Sarvam Bulbul V4 Flash streaming endpoint."""
+    api_key = settings.sarvam_api_key.strip()
+    if not api_key:
+        return TTSResult(
+            error_code="missing_key",
+            error_message="Sarvam TTS API key is not configured on the backend.",
+            status_code=503,
+        )
+
+    lang_cfg = _SARVAM_TTS_CONFIG.get(language, _SARVAM_TTS_CONFIG[LanguageCode.EN])
+    url = "https://api.sarvam.ai/text-to-speech/stream"
+    payload = {
+        "text": text.strip()[:3500],
+        "model": "bulbul:v4-flash",
+        "language_code": lang_cfg["language_code"],
+        "speaker": lang_cfg["speaker"],
+        "output_audio_codec": "mp3",
+        "pace": max(0.5, min(2.0, float(pace))),
+    }
+    headers = {
+        "api-subscription-key": api_key,
+        "Content-Type": "application/json",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(url, headers=headers, json=payload)
+            if resp.status_code >= 400:
+                if resp.status_code in (401, 403):
+                    return TTSResult(
+                        error_code="invalid_key",
+                        error_message="Sarvam TTS API key was rejected.",
+                        status_code=502,
+                    )
+                if resp.status_code == 429:
+                    return TTSResult(
+                        error_code="rate_limited",
+                        error_message="Sarvam TTS rate limit reached. Please try again shortly.",
+                        status_code=429,
+                    )
+                logger.warning("Sarvam TTS HTTP error: status=%s", resp.status_code)
+                return TTSResult(
+                    error_code="api_error",
+                    error_message=f"Sarvam TTS returned an error (HTTP {resp.status_code}).",
+                    status_code=502,
+                )
+
+            audio_bytes = resp.content
+            if not audio_bytes:
+                return TTSResult(
+                    error_code="api_error",
+                    error_message="Sarvam TTS returned empty audio.",
+                    status_code=502,
+                )
+            return TTSResult(audio_bytes=audio_bytes, content_type="audio/mpeg", status_code=200)
+    except httpx.TimeoutException:
+        logger.warning("Sarvam TTS timeout")
+        return TTSResult(
+            error_code="network_error",
+            error_message="Sarvam TTS request timed out.",
+            status_code=504,
+        )
+    except httpx.RequestError as exc:
+        logger.warning("Sarvam TTS network error: error_type=%s", type(exc).__name__)
+        return TTSResult(
+            error_code="network_error",
+            error_message="Unable to reach Sarvam TTS service.",
+            status_code=502,
+        )
+    except Exception as exc:
+        logger.warning("Sarvam TTS unexpected error: error_type=%s", type(exc).__name__)
+        return TTSResult(
+            error_code="api_error",
+            error_message="Unexpected error while synthesizing speech.",
+            status_code=500,
+        )
+
+
 def _normalize_image_mime(content_type: Optional[str]) -> str:
     mime = (content_type or "image/jpeg").strip().lower()
     if mime == "image/jpg":
@@ -154,19 +256,74 @@ async def generate_ai_vision_result(
     normalized_mime = _normalize_image_mime(content_type)
     history_lines = _build_history_lines({"history": history} if history else None)
 
-    system_instruction = (
-        f"You are SVARASIGHT, a voice-first accessibility assistant for a visually impaired user. "
-        f"Active mode: {mode.value}. Respond in {lang_name}. "
-        "Provide clear, spoken-friendly visual understanding covering as relevant: "
-        "(1) scene description and spatial layout, (2) object identification, "
-        "(3) visible signs, boards, and labels, (4) product information (brand, item type, price, expiry) when clearly visible, "
-        "and (5) direct answers to the user's visual question or follow-up question. "
-        "Describe ONLY what is clearly visible in the image. If something is blurry, cut off, or uncertain, "
-        "explicitly state the uncertainty. Never fabricate currency denominations, prices, expiry dates, medicine instructions, or live bus schedules."
+    q_lower = question.strip().lower()
+    is_full_document = any(
+        phrase in q_lower
+        for phrase in (
+            "read this document",
+            "read the document",
+            "read full",
+            "read everything",
+            "read all",
+            "read this page",
+            "read this notice",
+            "read this letter",
+            "read this bill",
+            "read this to me",
+            "दस्तावेज़ पढ़ो",
+            "पूरा पढ़ो",
+        )
     )
+    is_general_scene = not q_lower or any(
+        phrase in q_lower
+        for phrase in (
+            "what is around me",
+            "what's around me",
+            "describe what's around me",
+            "describe what is around me",
+            "describe the scene",
+            "what is in front of me",
+            "what's in front of me",
+            "describe what is in front of me",
+            "what can you see",
+            "मेरे आसपास क्या है",
+            "मेरे सामने क्या है",
+            "देखकर बताओ",
+        )
+    )
+
+    if is_full_document:
+        length_rule = (
+            "Read all clearly visible text accurately in natural order (headings, paragraphs, bullet points, and fields) "
+            "without truncating important parts, and never invent blurry or missing words."
+        )
+    elif is_general_scene:
+        length_rule = (
+            "Give a balanced, natural description of about 2 to 4 sentences when the scene warrants it. "
+            "Describe the overall layout in a useful order: mention important nearby furniture, objects, doors, pathways, and visible obstacles; "
+            "explain relative positions using identifiable landmarks; and mention potentially relevant hazards without claiming a route is safe. "
+            "Avoid listing tiny irrelevant background details."
+        )
+    else:
+        length_rule = (
+            "Prioritize the user's specific question directly in 1 to 2 natural sentences rather than giving a full scene description."
+        )
+
+    system_instruction = (
+        f"You are SVARASIGHT, a helpful sighted companion for a blind or low-vision user in India. "
+        f"Respond in natural, everyday {lang_name}. "
+        f"{length_rule} "
+        "Do NOT use markdown, bullet points, section headings, generic introductions ('In the image, we can observe...'), or repetitive closings, and never repeat the same observation. "
+        "For object-finding questions (e.g. 'Find my keys', 'Where is my bottle?', 'Can you see my phone?'), state clearly whether the item is visible and give its position relative to nearby identifiable objects, or say honestly that you cannot see it. "
+        "For obstacle questions (e.g. 'Is there anything in my way?'), describe visible potential obstacles and their apparent positions without claiming a path is safe. "
+        "For follow-up questions (e.g. 'What is next to my wallet?', 'Which side of the table is it on?', 'Where exactly?', 'What colour is it?'), answer directly using the conversation context. "
+        "Never invent objects, colours, positions, text, or distances. Never claim exact physical distances or depth from one still image. "
+        "If the image is blurry, dark, or unclear, say what is uncertain and ask the user to adjust the camera."
+    )
+
     prompt_text = (
         (f"Recent conversation about this image:\n" + "\n".join(history_lines) + "\n\n" if history_lines else "")
-        + f"User question: {question or 'Describe the scene, key objects, visible signs or labels, and any product details clearly visible.'}\n"
+        + f"User question: {question.strip() or 'What is in front of me?'}\n"
         + (f"Local OCR text detected: {ocr_text[:1200]}" if ocr_text else "No OCR text was detected locally.")
     )
 

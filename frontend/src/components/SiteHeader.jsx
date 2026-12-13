@@ -17,8 +17,6 @@ export function SiteHeader({
   onCycleTextSize,
   health,
   copy,
-  onScrollToFeatures,
-  onScrollToHow,
   onScrollToVoice,
   onHelp,
 }) {
@@ -60,24 +58,6 @@ export function SiteHeader({
                 onClick={onScrollToVoice}
               >
                 {copy.navHome}
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className="nav-link-btn"
-                onClick={onScrollToFeatures}
-              >
-                {copy.navFeatures}
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className="nav-link-btn"
-                onClick={onScrollToHow}
-              >
-                {copy.navHow}
               </button>
             </li>
             <li>
@@ -184,16 +164,6 @@ export function SiteHeader({
               <li>
                 <button type="button" className="mobile-nav-btn" onClick={() => handleNavClick(onScrollToVoice)}>
                   {copy.navHome}
-                </button>
-              </li>
-              <li>
-                <button type="button" className="mobile-nav-btn" onClick={() => handleNavClick(onScrollToFeatures)}>
-                  {copy.navFeatures}
-                </button>
-              </li>
-              <li>
-                <button type="button" className="mobile-nav-btn" onClick={() => handleNavClick(onScrollToHow)}>
-                  {copy.navHow}
                 </button>
               </li>
               <li>

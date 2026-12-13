@@ -75,3 +75,42 @@ export async function analyzeSafety({ message, language }) {
   });
   return parseJsonResponse(response);
 }
+
+export async function analyzeSafetyImage({ file, language }) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('language', language);
+
+  const response = await fetch(`${API_BASE}/safety/analyze-image`, {
+    method: 'POST',
+    body: formData,
+  });
+  return parseJsonResponse(response);
+}
+
+export async function synthesizeSpeech({ text, language, pace = 1.0, signal }) {
+  const response = await fetch(`${API_BASE}/assistant/tts`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'audio/mpeg',
+    },
+    body: JSON.stringify({ text, language, pace }),
+    signal,
+  });
+
+  if (!response.ok) {
+    let message = `TTS request failed with status ${response.status}`;
+    try {
+      const payload = await response.json();
+      message = payload?.error?.message || payload?.detail || message;
+    } catch {
+      // Non-JSON error response
+    }
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
+  }
+
+  return response.blob();
+}

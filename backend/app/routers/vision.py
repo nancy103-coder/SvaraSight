@@ -14,20 +14,32 @@ ALLOWED_IMAGE_TYPES = {
     "image/gif",
 }
 
+ALLOWED_DOCUMENT_TYPES = {
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
 
-@router.post("/upload", response_model=VisionUploadResponse, summary="Upload an image for accessible OCR or AI vision analysis")
+
+@router.post("/upload", response_model=VisionUploadResponse, summary="Upload an image or document (PDF/DOCX) for accessible OCR or AI vision analysis")
 async def upload_image(
-    file: UploadFile = File(..., description="Image file captured from camera or uploaded from device."),
+    file: UploadFile = File(..., description="Image, PDF, or DOCX file."),
     mode: AssistantMode = Form(default=AssistantMode.SEEING_ASSISTANT),
     language: LanguageCode = Form(default=LanguageCode.EN),
     question: str = Form(default=""),
     settings: Settings = Depends(get_settings),
 ) -> VisionUploadResponse:
     content_type = (file.content_type or "").split(";")[0].strip().lower()
-    if content_type not in ALLOWED_IMAGE_TYPES:
+    filename_lower = (file.filename or "").lower()
+    if content_type == "application/octet-stream" or not content_type:
+        if filename_lower.endswith(".pdf"):
+            content_type = "application/pdf"
+        elif filename_lower.endswith(".docx"):
+            content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+    if content_type not in ALLOWED_IMAGE_TYPES and content_type not in ALLOWED_DOCUMENT_TYPES:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail=f"Unsupported image type '{content_type or 'unknown'}'. Use JPEG, PNG, WebP, or GIF.",
+            detail=f"Unsupported file type '{content_type or 'unknown'}'. Use JPG, PNG, WebP, PDF, or DOCX.",
         )
 
     raw_bytes = await file.read()
